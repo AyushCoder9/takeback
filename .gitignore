@@ -1,0 +1,32 @@
+# dependencies and builds
+node_modules/
+dist/
+.next/
+.turbo/
+.wrangler/
+coverage/
+*.tsbuildinfo
+playwright-report/
+test-results/
+
+# secrets
+.env
+.env.*
+!.env.example
+.dev.vars
+
+# python and models
+.venv/
+__pycache__/
+ml/data/
+ml/runs/
+*.onnx
+*.safetensors
+
+# local tooling
+.DS_Store
+.vercel/
+graphify-out/
+.impeccable/
+.claude/
+CLAUDE.md
