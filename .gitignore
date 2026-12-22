@@ -26,7 +26,3 @@ ml/runs/
 # local tooling
 .DS_Store
 .vercel/
-graphify-out/
-.impeccable/
-.claude/
-CLAUDE.md
