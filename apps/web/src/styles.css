@@ -1,0 +1,45 @@
+:root {
+  --spruce: #123c36;
+  --frost: #e6edf0;
+  --rose: #e2557b;
+}
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+body {
+  min-height: 100vh;
+  background: var(--spruce);
+  color: var(--frost);
+  font-family: "Hanken Grotesk Variable", system-ui, sans-serif;
+}
+main {
+  max-width: 64rem;
+  min-height: 100vh;
+  margin: 0 auto;
+  padding: clamp(1.25rem, 5vw, 4rem);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1.5rem;
+}
+.brand {
+  font-weight: 700;
+  color: var(--rose);
+}
+h1 {
+  font-family: "Schibsted Grotesk Variable", system-ui, sans-serif;
+  font-size: clamp(2.5rem, 8vw, 5.5rem);
+  line-height: 1;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.lead {
+  max-width: 34rem;
+  font-size: 1.25rem;
+  line-height: 1.5;
+}
+.status {
+  border-top: 2px dashed var(--rose);
+  padding-top: 1rem;
+}
