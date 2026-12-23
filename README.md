@@ -4,6 +4,8 @@
 
 [**Try the demo**](https://takeback-roan.vercel.app/demo). No account needed.
 
+> **Status:** the demo is live. Accounts and assistant connections work locally, but their backend is not online yet.
+
 ![The Takeback home page](docs/images/home.jpg)
 
 AI assistants now change calendars, send messages and move money. When one gets something wrong, "restore everything" also wipes out the work you did since. Takeback sits between the assistant and your apps. It holds risky actions until you decide, and it can undo a single action while keeping your later edits.
