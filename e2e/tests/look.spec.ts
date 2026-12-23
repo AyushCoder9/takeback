@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import { button, go, scene } from "./helpers";
+import { button, go, row, scene } from "./helpers";
 
 const PAGES = ["/", "/demo", "/help", "/quality", "/status", "/changes", "/privacy", "/terms"];
 
@@ -70,4 +70,32 @@ test("the demo works with only a keyboard", async ({ page, isMobile, browserName
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(await page.evaluate(() => document.activeElement?.textContent)).toBe("Details");
+});
+
+test("without a server, the whole app opens as a labelled preview", async ({ page, isMobile }) => {
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, contentType: "text/plain", body: "NOT_FOUND" }));
+  await page.goto("/app");
+  await expect(page.getByText("This is a preview.")).toBeVisible();
+  await expect(page.locator("mark")).toBeVisible();
+  await button(page, "Don't do it").click();
+  await row(page, "notes/shopping.md").getByRole("button", { name: "Undo", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "All of it restored" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  for (const name of ["History", "Limits", "Apps", "Assistants", "People", "Developer", "Settings"]) {
+    await go(page, name);
+    await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
+    await expect(page.getByText("This is a preview.")).toBeVisible();
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    if (isMobile) expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), name).toBeLessThanOrEqual(0);
+    await page.waitForTimeout(400); // the menu fades between colours
+    const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
+    expect(violations.map(({ id }) => `${name}: ${id}`)).toEqual([]);
+  }
+});
+
+test("during an outage, no sample data is shown", async ({ page }) => {
+  await page.route("**/api/**", (route) => route.fulfill({ status: 503, contentType: "text/plain", body: "down" }));
+  await page.goto("/app");
+  await expect(page.getByRole("heading", { name: "Can't reach Takeback" })).toBeVisible();
 });

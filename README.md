@@ -4,7 +4,7 @@
 
 [**Try the demo**](https://takeback-roan.vercel.app/demo). No account needed.
 
-> **Status:** the demo is live. Accounts and assistant connections work locally, but their backend is not online yet.
+> **Status:** the demo is live. The app opens as a preview on sample data. Accounts and assistant connections work locally, but their backend is not online yet.
 
 ![The Takeback home page](docs/images/home.jpg)
 

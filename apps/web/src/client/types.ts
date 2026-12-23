@@ -20,7 +20,7 @@ export interface PracticeRef {
  * the server. Screens can't tell which one they have.
  */
 export interface Client {
-  mode: "demo" | "live";
+  mode: "live" | "demo" | "preview";
   view(): AccountView | null;
   subscribe(listener: () => void): () => void;
   list(query: ActionQuery): Promise<Action[]>;

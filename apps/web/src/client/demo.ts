@@ -4,7 +4,7 @@ import type { Client } from "./types";
 
 /** The real engine over pretend apps, entirely in this tab. Nothing is sent anywhere. */
 export class DemoClient implements Client {
-  readonly mode = "demo";
+  readonly mode: "demo" | "preview" = "demo";
   private store = new MemoryStore();
   private data!: WorldData;
   private world!: World;

@@ -139,11 +139,12 @@ export function Welcome({ me, refresh, message }: { me: Me; refresh: () => void;
 
 export function Assistants({ me }: { me: Me }) {
   const { data, error, reload } = useLoaded(() => api<{ id: string; name: string; since: number }[]>("GET", "/assistants"), []);
+  const preview = useClient().mode === "preview";
   const [busy, work] = useWork();
   return (
     <div className="grid gap-10">
       <Section title="Connect an assistant" hint="Add this address once. Every app you connect here is then behind it.">
-        <CopyLine text={me.mcp} label="Connection address" />
+        {preview ? <p className="rounded-xl bg-sunk p-4 text-lg">Your private address appears here once accounts open.</p> : <CopyLine text={me.mcp} label="Connection address" />}
         <ol className="grid max-w-prose list-decimal gap-2 pl-6 text-lg marker:font-bold">
           <li>In Claude, open Settings, then Connectors, then Add custom connector.</li>
           <li>Paste the address and choose Connect.</li>
@@ -153,7 +154,7 @@ export function Assistants({ me }: { me: Me }) {
           </li>
         </ol>
         <p className="max-w-prose text-soft">
-          In Claude Code: <code className="rounded bg-sunk px-1">claude mcp add --transport http takeback {me.mcp}</code>. ChatGPT may only allow reading on personal plans.
+          In Claude Code: <code className="rounded bg-sunk px-1">claude mcp add --transport http takeback {preview ? "<your address>" : me.mcp}</code>. ChatGPT may only allow reading on personal plans.
         </p>
       </Section>
       <Section title="Connected now">
@@ -327,7 +328,7 @@ function Notifications({ pushKey }: { pushKey: string | null }) {
             {on ? "Turn off on this device" : "Turn on for this device"}
           </Button>
         ) : (
-          <p className="text-soft">Not available on this server.</p>
+          <p className="text-soft">Not available yet.</p>
         )}
       </div>
     </Section>
@@ -392,7 +393,7 @@ export function Settings({ me, refresh }: { me: Me; refresh: () => void }) {
   );
   return (
     <div className="grid gap-10">
-      {me.user!.guest ? (
+      {client.mode === "preview" ? null : me.user!.guest ? (
         <KeepAccount me={me} refresh={refresh} />
       ) : code ? (
         <Recovery code={code} done={() => setCode(null)} />
@@ -448,23 +449,24 @@ export function Settings({ me, refresh }: { me: Me; refresh: () => void }) {
               Download
             </Button>,
           )}
-          {row(
-            "Delete this account",
-            "Removes everything at once. This can't be undone, even by us.",
-            sure ? (
-              <span className="flex gap-2">
-                <Button onClick={() => setSure(false)}>Keep it</Button>
-                <Button kind="need" disabled={busy} onClick={() => work(() => api("DELETE", "/account")).then((ok) => ok && leave())}>
-                  Delete for good
-                </Button>
-              </span>
-            ) : (
-              <Button onClick={() => setSure(true)}>Delete</Button>
-            ),
-          )}
+          {client.mode !== "preview" &&
+            row(
+              "Delete this account",
+              "Removes everything at once. This can't be undone, even by us.",
+              sure ? (
+                <span className="flex gap-2">
+                  <Button onClick={() => setSure(false)}>Keep it</Button>
+                  <Button kind="need" disabled={busy} onClick={() => work(() => api("DELETE", "/account")).then((ok) => ok && leave())}>
+                    Delete for good
+                  </Button>
+                </span>
+              ) : (
+                <Button onClick={() => setSure(true)}>Delete</Button>
+              ),
+            )}
         </div>
       </Section>
-      <Model />
+      {client.mode !== "preview" && <Model />}
       <p className="text-soft">
         Something wrong or missing?{" "}
         <a className="font-semibold underline" href="https://github.com/AyushCoder9/takeback/issues" target="_blank" rel="noreferrer">

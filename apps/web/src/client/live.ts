@@ -11,7 +11,15 @@ export class ApiError extends Error {
   }
 }
 
+type Answer = (method: string, path: string, body?: unknown) => Promise<unknown>;
+let answers: Answer | null = null;
+/** Lets the preview answer requests in the browser, while there is no server. */
+export const answerLocally = (answer: Answer | null) => {
+  answers = answer;
+};
+
 export async function api<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {
+  if (answers) return (await answers(method, path, body)) as T;
   let response: Response;
   try {
     response = await fetch(`/api${path}`, { method, ...(body !== undefined && { body: JSON.stringify(body), headers: { "content-type": "application/json" } }) });

@@ -123,6 +123,17 @@ export function Apps({ guest = false, keep }: { guest?: boolean; keep?: ReactNod
           )}
         </Section>
       )}
+      {client.mode === "preview" && (
+        <Section title="Your real apps" hint="These connect once accounts open. Until then, the practice apps below behave the same way.">
+          <div className="flex flex-wrap gap-2">
+            {Object.entries(HOW).map(([app, { label }]) => (
+              <Button key={app} disabled>
+                Connect {label}
+              </Button>
+            ))}
+          </div>
+        </Section>
+      )}
       <Section
         title="Practice apps"
         hint="Safe to break. Try anything here before you connect something real."

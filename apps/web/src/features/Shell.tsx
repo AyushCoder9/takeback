@@ -70,7 +70,7 @@ function Jump({ pages, go }: { pages: Page[]; go: (page: Page) => void }) {
 }
 
 /** The frame around every screen. The demo and the product differ only in which pages they pass. */
-export function Shell({ page, go, pages, render, brand, now, framed }: { page: Page; go: (page: Page) => void; pages: Page[]; render: (openers: Openers) => ReactNode; brand?: ReactNode; now?: () => number; framed?: boolean }) {
+export function Shell({ page, go, pages, render, brand, now, framed, notice }: { page: Page; go: (page: Page) => void; pages: Page[]; render: (openers: Openers) => ReactNode; brand?: ReactNode; now?: () => number; framed?: boolean; notice?: ReactNode }) {
   const { waiting } = useView();
   const [seen, setSeen] = useState<string | null>(null);
   const [undoing, setUndoing] = useState<string[] | null>(null);
@@ -108,6 +108,7 @@ export function Shell({ page, go, pages, render, brand, now, framed }: { page: P
       </nav>
       <div className={cx("min-w-0", framed && "min-h-0 flex-1 overflow-y-auto overscroll-contain")}>
         <main className={cx("mx-auto w-full max-w-4xl px-4 pt-6 pb-24", !framed && "md:px-10 md:pt-10")}>
+          {notice}
           <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
             <h1 className="text-3xl font-extrabold md:text-4xl">{PAGES[page].label}</h1>
             <div className={cx(!framed && "md:hidden")}>

@@ -1,15 +1,17 @@
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { type ReactNode, useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { ClientProvider, useLoaded, useWork } from "../client/context";
-import { type ApiError, api, LiveClient } from "../client/live";
+import { ClientProvider, useLoaded, useView, useWork } from "../client/context";
+import { type ApiError, answerLocally, api, LiveClient } from "../client/live";
+import { PreviewClient } from "../client/preview";
+import type { Client } from "../client/types";
 import { Assistants, InviteButton, KeepAccount, loadPeople, type Me, People, Settings, SharedWaiting, Welcome } from "../features/Account";
 import { Apps } from "../features/Apps";
 import { Developer } from "../features/Developer";
 import { History } from "../features/History";
 import { Limits } from "../features/Limits";
-import { Now } from "../features/Now";
+import { Now, WaitingCard } from "../features/Now";
 import { PAGES, type Page, Shell } from "../features/Shell";
-import { Button, Trouble } from "../ui/kit";
+import { Button, Section, Trouble } from "../ui/kit";
 import { Logo, TopBar } from "./Home";
 
 const Frame = ({ children }: { children: ReactNode }) => (
@@ -89,7 +91,6 @@ function Connect() {
 
 function SignedIn({ me, refresh, page }: { me: Me; refresh: () => void; page: Page }) {
   const [client] = useState(() => new LiveClient());
-  const go = useNavigate();
   useEffect(() => {
     client.open();
     return () => client.close();
@@ -101,6 +102,12 @@ function SignedIn({ me, refresh, page }: { me: Me; refresh: () => void; page: Pa
     return () => clearTimeout(timer);
   }, []);
   if (!view) return <Frame>{slow ? <Trouble message="This is taking longer than it should." retry={() => void client.refresh().catch(() => undefined)} /> : <p role="status">Opening your account...</p>}</Frame>;
+  return <Screens client={client} me={me} refresh={refresh} page={page} />;
+}
+
+/** Every screen of the app, for a real account or the preview. */
+function Screens({ client, me, refresh, page, notice, now }: { client: Client; me: Me; refresh: () => void; page: Page; notice?: ReactNode; now?: () => number }) {
+  const go = useNavigate();
   return (
     <ClientProvider value={client}>
       <Shell
@@ -114,6 +121,8 @@ function SignedIn({ me, refresh, page }: { me: Me; refresh: () => void; page: Pa
             </span>
           </a>
         }
+        {...(now && { now })}
+        notice={notice}
         render={(openers) => {
           switch (page) {
             case "history":
@@ -133,7 +142,7 @@ function SignedIn({ me, refresh, page }: { me: Me; refresh: () => void; page: Pa
             default:
               return (
                 <>
-                  {!me.user!.guest && <SharedWaiting />}
+                  {client instanceof PreviewClient ? <OtherPhone client={client} /> : !me.user!.guest && <SharedWaiting />}
                   <Now {...openers} />
                 </>
               );
@@ -143,6 +152,53 @@ function SignedIn({ me, refresh, page }: { me: Me; refresh: () => void; page: Pa
     </ClientProvider>
   );
 }
+const VISITOR: Me = { user: { id: "preview", name: "You", guest: false }, providers: [], pushKey: null, mcp: "" };
+
+/** In the preview nobody else is there to answer, so the visitor plays both people. */
+function OtherPhone({ client }: { client: PreviewClient }) {
+  const asked = useView().waiting.filter((action) => action.decision.needs === "mum");
+  if (!asked.length) return null;
+  return (
+    <div className="mb-10">
+      <Section title="On Mum's phone" hint="In the preview, you answer for her too.">
+        {asked.map((action) => (
+          <WaitingCard key={action.id} action={action} now={client.now} canDecide decide={(approve) => client.decide(action, approve, undefined, "mum")} />
+        ))}
+      </Section>
+    </div>
+  );
+}
+
+function Preview({ page }: { page: Page }) {
+  const [client] = useState(() => new PreviewClient());
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    answerLocally(client.answer);
+    void client.fill().then(() => setReady(true));
+    return () => answerLocally(null);
+  }, [client]);
+  if (!ready)
+    return (
+      <Frame>
+        <p role="status">Opening the preview...</p>
+      </Frame>
+    );
+  return (
+    <Screens
+      client={client}
+      me={VISITOR}
+      refresh={() => undefined}
+      page={page}
+      now={client.now}
+      notice={
+        <p role="note" className="mb-6 rounded-xl bg-sunk px-4 py-3">
+          <strong>This is a preview.</strong> Accounts aren't open yet, so you're using sample data in this browser. Reloading starts it again.
+        </p>
+      }
+    />
+  );
+}
+
 function LiveLimits({ me, refresh }: { me: Me; refresh: () => void }) {
   const { data } = useLoaded(loadPeople, []);
   return (
@@ -165,6 +221,7 @@ function LiveLimits({ me, refresh }: { me: Me; refresh: () => void }) {
 export default function Account() {
   const [me, setMe] = useState<Me | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [preview, setPreview] = useState(false);
   const path = useRouterState({ select: (state) => state.location.pathname });
   const [, , first = "now", second = ""] = path.split("/");
   const refresh = useCallback(
@@ -174,17 +231,20 @@ export default function Account() {
           setMe(next);
           setProblem(null);
         },
-        (error: ApiError) => setProblem(error.status === 0 ? error.message : "The signed-in app isn't reachable right now. The demo still works, because it runs in your browser."),
+        (error: ApiError) =>
+          // Only when there is no server at all. During an outage, sample data could be mistaken for someone's account.
+          error.status === 404 && error.code === "unavailable" ? setPreview(true) : setProblem(error.status === 0 ? error.message : "The signed-in app isn't reachable right now. The demo still works, because it runs in your browser."),
       ),
     [],
   );
   useEffect(refresh, [refresh]);
-  if (problem)
+  if (preview && first !== "connect" && first !== "join") return <Preview page={first in PAGES ? (first as Page) : "now"} />;
+  if (problem || preview)
     return (
       <Frame>
         <div className="grid w-full max-w-lg gap-4 rounded-3xl bg-sheet p-6 text-ink md:p-8">
           <h1 className="text-3xl font-extrabold">Can't reach Takeback</h1>
-          <p className="text-lg">{problem}</p>
+          <p className="text-lg">{problem ?? "Accounts aren't open yet, so this link can't be used."}</p>
           <div className="flex gap-2">
             <Button kind="main" onClick={refresh}>
               Try again
