@@ -26,3 +26,4 @@ ml/runs/
 # local tooling
 .DS_Store
 .vercel/
+worker-configuration.d.ts

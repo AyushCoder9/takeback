@@ -212,6 +212,7 @@ export interface Action {
 export interface Private {
   args: Fields;
   to?: string[];
+  places?: string[];
   effects?: Effect[];
   /** State read just before running, kept so a lost reply can be checked. */
   before?: Snapshot[];

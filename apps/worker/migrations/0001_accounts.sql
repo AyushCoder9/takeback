@@ -1,0 +1,15 @@
+CREATE TABLE users (id TEXT PRIMARY KEY, name TEXT NOT NULL, guest INTEGER NOT NULL DEFAULT 1, created INTEGER NOT NULL, seen INTEGER NOT NULL);
+CREATE INDEX users_idle_guests ON users (seen) WHERE guest = 1;
+CREATE TABLE sessions (hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE, expires INTEGER NOT NULL);
+CREATE INDEX sessions_user ON sessions (user_id);
+CREATE TABLE passkeys (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE, public_key TEXT NOT NULL, counter INTEGER NOT NULL, transports TEXT NOT NULL, created INTEGER NOT NULL);
+CREATE INDEX passkeys_user ON passkeys (user_id);
+CREATE TABLE recovery_codes (hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE);
+CREATE TABLE identities (provider TEXT NOT NULL, subject TEXT NOT NULL, user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE, PRIMARY KEY (provider, subject));
+CREATE TABLE challenges (id TEXT PRIMARY KEY, value TEXT NOT NULL, user_id TEXT, expires INTEGER NOT NULL);
+CREATE TABLE members (owner_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE, member_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE, created INTEGER NOT NULL, PRIMARY KEY (owner_id, member_id));
+CREATE INDEX members_member ON members (member_id);
+CREATE TABLE invites (hash TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE, expires INTEGER NOT NULL);
+CREATE TABLE push_subscriptions (endpoint TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE, created INTEGER NOT NULL);
+CREATE INDEX push_user ON push_subscriptions (user_id);
+CREATE TABLE usage (day TEXT NOT NULL, what TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, what));

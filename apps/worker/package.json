@@ -3,14 +3,30 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev",
+    "dev": "wrangler d1 migrations apply takeback --local && wrangler dev --port 8787",
     "deploy": "wrangler deploy",
-    "typecheck": "tsc -p .",
+    "types": "wrangler types --include-env=false",
+    "typecheck": "pnpm types && tsc -p . && tsc -p test",
     "test": "vitest run"
   },
   "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.13.2",
+    "@modelcontextprotocol/client": "^2.6.0",
+    "@types/node": "^26.6.12",
     "typescript": "^7.1.2",
-    "vitest": "^5.1.2",
+    "vitest": "^4.1.12",
     "wrangler": "^4.177.0"
+  },
+  "dependencies": {
+    "@cloudflare/workers-oauth-provider": "^1.5.0",
+    "@modelcontextprotocol/server": "^2.6.0",
+    "@noble/ciphers": "^2.5.0",
+    "@noble/hashes": "^2.5.1",
+    "@simplewebauthn/server": "^14.2.1",
+    "@takeback/apps": "workspace:*",
+    "@takeback/core": "workspace:*",
+    "@takeback/twins": "workspace:*",
+    "hono": "^5.0.5",
+    "zod": "^4.6.7"
   }
 }

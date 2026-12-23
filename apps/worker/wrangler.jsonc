@@ -1,13 +1,17 @@
 {
+  "$schema": "node_modules/wrangler/config-schema.json",
   "name": "takeback",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
+  // The first flag gives libraries Node's Buffer. The second stops sign-in lookups from reaching private addresses.
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "workers_dev": true,
   "preview_urls": false,
   "observability": { "enabled": true },
-  "assets": {
-    "directory": "../web/dist",
-    "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*"]
-  }
+  "vars": { "PUBLIC_ORIGIN": "http://localhost:5173" },
+  "durable_objects": { "bindings": [{ "name": "LEDGER", "class_name": "Ledger" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Ledger"] }],
+  "d1_databases": [{ "binding": "DB", "database_name": "takeback", "database_id": "local", "migrations_dir": "migrations" }],
+  "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "local" }],
+  "triggers": { "crons": ["17 3 * * *"] }
 }

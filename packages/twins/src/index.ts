@@ -308,3 +308,5 @@ export function twin(spec: AppSpec, world: World): Connector {
 
 export const twinSpecs = [calendar, mail, files, github, chat, pay, food] as const;
 export const twins = (world: World): Connector[] => twinSpecs.map((spec) => twin(spec, world));
+export * from "./seed";
+export * from "./tasks";

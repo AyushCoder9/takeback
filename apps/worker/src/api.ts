@@ -1,0 +1,339 @@
+import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
+import type { Rule, SavedTest } from "@takeback/core";
+import { type Context, Hono } from "hono";
+import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import * as z from "zod";
+import {
+  AuthError, type User, createSession, createUser, endSession, finishPasskey, finishProvider, finishSignIn, newRecoveryCode, providers, remember, startPasskey, startProvider, startSignIn, useRecoveryCode, userFor,
+} from "./auth";
+import { type Env, count, ledgerOf } from "./env";
+import type { Answer } from "./ledger";
+import { isPushService } from "./push";
+import { hash, token } from "./seal";
+
+type App = { Bindings: Env; Variables: { user: User } };
+type C = Context<App>;
+export const COOKIE = "__Host-takeback";
+const NEW_ACCOUNTS_A_DAY = 3_000;
+const NEW_ACCOUNTS_EACH = 20;
+
+class Problem extends Error {
+  constructor(readonly status: 400 | 401 | 403 | 404 | 409 | 429 | 502, readonly code: string, message: string) {
+    super(message);
+  }
+}
+const STATUS: Record<string, 400 | 403 | 404 | 409 | 502> = { not_found: 404, changed: 409, not_allowed: 403, invalid: 400, wrong_state: 409, app_error: 502 };
+async function give<T>(answer: Promise<Answer<T>>): Promise<T> {
+  const result = await answer;
+  if (!result.ok) throw new Problem(STATUS[result.code] ?? 400, result.code, result.message);
+  return result.value;
+}
+async function body<T extends z.ZodType>(c: C, schema: T): Promise<z.infer<T>> {
+  const result = schema.safeParse(await c.req.json().catch(() => null));
+  if (result.success) return result.data;
+  const issue = result.error.issues[0]!;
+  throw new Problem(400, "invalid", `${issue.path.join(".") || "Request"}: ${issue.message}`);
+}
+
+const id = z.string().min(1).max(200);
+const who = z.string().trim().min(1).max(200);
+const app = z.string().min(1).max(40);
+const minor = z.int().positive().max(1e12);
+const currency = z.string().length(3).toUpperCase();
+export const rule: z.ZodType<Rule> = z.discriminatedUnion("kind", [
+  z.object({ id, kind: z.literal("never"), app, tool: z.string().max(80).optional() }),
+  z.object({ id, kind: z.literal("ask"), app, tool: z.string().max(80).optional() }),
+  z.object({ id, kind: z.literal("ask_over"), amount: minor, currency }),
+  z.object({ id, kind: z.literal("budget"), amount: minor, currency, per: z.enum(["day", "month"]) }),
+  z.object({ id, kind: z.literal("protect"), place: who }),
+  z.object({ id, kind: z.literal("people"), who, then: z.enum(["ask", "never"]) }),
+  z.object({ id, kind: z.literal("trust"), who }),
+  z.object({ id, kind: z.literal("wait"), app, seconds: z.int().min(0).max(86_400) }),
+  z.object({ id, kind: z.literal("quiet"), from: z.int().min(0).max(1439), to: z.int().min(0).max(1439), offset: z.int().min(-840).max(840) }),
+  z.object({ id, kind: z.literal("second_person"), about: z.enum(["money", "outside", "everything"]), who: id, name: who }),
+]);
+const rules = z.array(rule).max(100);
+
+const signIn = async (c: C, userId: string) =>
+  setCookie(c, COOKIE, await createSession(c.env, userId), { path: "/", secure: true, httpOnly: true, sameSite: "Lax", maxAge: 60 * 86_400 });
+const ledger = (c: C, owner = c.get("user").id) => ledgerOf(c.env, owner);
+
+export const api = new Hono<App>().basePath("/api");
+
+api.onError((error, c) => {
+  if (error instanceof Problem) return c.json({ code: error.code, message: error.message }, error.status);
+  if (error instanceof AuthError) return c.json({ code: "sign_in", message: error.message }, 400);
+  console.error("api", error.message);
+  return c.json({ code: "server_error", message: "Something went wrong on our side. Try again." }, 500);
+});
+api.notFound((c) => c.json({ code: "not_found", message: "No such route." }, 404));
+
+api.use(async (c, next) => {
+  // Changes only count when they come from our own pages.
+  if (c.req.method !== "GET" && c.req.header("origin") !== c.env.PUBLIC_ORIGIN) throw new Problem(403, "origin", "This request didn't come from Takeback.");
+  await next();
+  c.header("cache-control", "no-store");
+  c.header("x-content-type-options", "nosniff");
+});
+
+// ---- open to everyone ---------------------------------------------------------------------------
+
+api.get("/health", (c) => c.json({ ok: true, service: "takeback" }));
+api.get("/status", async (c) => {
+  const started = Date.now();
+  const checks = { accounts: false, ledger: false };
+  await Promise.all([
+    c.env.DB.prepare("SELECT 1").first().then(() => (checks.accounts = true)).catch(() => undefined),
+    ledgerOf(c.env, "status-check").start("").then(() => (checks.ledger = true)).catch(() => undefined),
+  ]);
+  return c.json({ ok: Object.values(checks).every(Boolean), checks, ms: Date.now() - started });
+});
+api.get("/admin", async (c) => {
+  const given = c.req.header("authorization")?.replace("Bearer ", "") ?? "";
+  if (!c.env.ADMIN_TOKEN || hash(given) !== hash(c.env.ADMIN_TOKEN)) throw new Problem(404, "not_found", "No such route.");
+  const [people, usage] = await c.env.DB.batch([c.env.DB.prepare("SELECT COUNT(*) AS all_accounts, SUM(guest) AS guests, SUM(seen > ?) AS active_today FROM users").bind(Date.now() - 86_400_000), c.env.DB.prepare("SELECT * FROM usage ORDER BY day DESC LIMIT 60")]);
+  return c.json({ people: people!.results[0], usage: usage!.results });
+});
+
+api.get("/me", async (c) => {
+  const user = await userFor(c.env, getCookie(c, COOKIE));
+  return c.json({ user: user && { id: user.id, name: user.name, guest: !!user.guest }, providers: providers(c.env), pushKey: c.env.VAPID_PUBLIC ?? null, mcp: `${new URL(c.req.url).origin}/mcp` });
+});
+api.post("/guest", async (c) => {
+  if (await userFor(c.env, getCookie(c, COOKIE))) return c.json({ ok: true });
+  const address = c.req.header("x-vercel-forwarded-for") ?? c.req.header("cf-connecting-ip") ?? "unknown";
+  if ((await count(c.env.DB, `guest:${hash(address).slice(0, 16)}`)) > NEW_ACCOUNTS_EACH || (await count(c.env.DB, "guests")) > NEW_ACCOUNTS_A_DAY)
+    throw new Problem(429, "busy", "Too many new accounts today. The demo on the home page still works.");
+  await signIn(c, (await createUser(c.env)).id);
+  return c.json({ ok: true });
+});
+api.post("/signin/start", async (c) => c.json(await startSignIn(c.env)));
+api.post("/signin/finish", async (c) => {
+  const { ticket, response } = await body(c, z.object({ ticket: id, response: z.looseObject({ id: z.string() }) }));
+  await signIn(c, await finishSignIn(c.env, ticket, response as unknown as AuthenticationResponseJSON));
+  return c.json({ ok: true });
+});
+api.post("/signin/recover", async (c) => {
+  if ((await count(c.env.DB, "recoveries")) > 500) throw new Problem(429, "busy", "Too many tries today. Try again tomorrow.");
+  const { userId, next } = await useRecoveryCode(c.env, (await body(c, z.object({ code: z.string().max(100) }))).code);
+  await signIn(c, userId);
+  return c.json({ code: next });
+});
+api.get("/auth/:provider{github|google}", async (c) => {
+  const provider = c.req.param("provider") as "github" | "google";
+  if (!providers(c.env).includes(provider)) throw new Problem(404, "not_found", "That sign-in isn't available yet.");
+  const { url, state } = await startProvider(c.env, provider, await userFor(c.env, getCookie(c, COOKIE)));
+  setCookie(c, "__Host-takeback-state", state, { path: "/", secure: true, httpOnly: true, sameSite: "Lax", maxAge: 600 });
+  return c.redirect(url);
+});
+api.get("/auth/:provider{github|google}/callback", async (c) => {
+  const { code = "", state = "" } = c.req.query();
+  if (!state || state !== getCookie(c, "__Host-takeback-state")) return c.redirect(`${c.env.PUBLIC_ORIGIN}/app?problem=signin`);
+  deleteCookie(c, "__Host-takeback-state", { path: "/", secure: true });
+  try {
+    await signIn(c, await finishProvider(c.env, c.req.param("provider") as "github" | "google", code, state));
+    return c.redirect(`${c.env.PUBLIC_ORIGIN}/app`);
+  } catch (error) {
+    if (error instanceof AuthError) return c.redirect(`${c.env.PUBLIC_ORIGIN}/app?problem=signin`);
+    throw error;
+  }
+});
+
+// ---- signed in ------------------------------------------------------------------------------------
+
+api.use(async (c, next) => {
+  const user = await userFor(c.env, getCookie(c, COOKIE));
+  if (!user) throw new Problem(401, "signed_out", "Sign in first.");
+  c.set("user", user);
+  await next();
+});
+
+api.post("/signout", async (c) => {
+  await endSession(c.env, getCookie(c, COOKIE)!);
+  deleteCookie(c, COOKIE, { path: "/", secure: true });
+  return c.json({ ok: true });
+});
+api.post("/passkeys/start", async (c) => c.json(await startPasskey(c.env, c.get("user"), (await body(c, z.object({ name: who }))).name)));
+api.post("/passkeys/finish", async (c) => {
+  const { ticket, name, response } = await body(c, z.object({ ticket: id, name: who, response: z.looseObject({ id: z.string() }) }));
+  return c.json({ code: await finishPasskey(c.env, c.get("user"), name, ticket, response as unknown as RegistrationResponseJSON) });
+});
+api.post("/recovery", async (c) => {
+  if (c.get("user").guest) throw new Problem(400, "invalid", "Add a passkey first.");
+  return c.json({ code: await newRecoveryCode(c.env, c.get("user").id) });
+});
+
+api.get("/live", async (c) => c.json({ url: `${new URL(c.req.url).origin.replace(/^http/, "ws")}/live?ticket=${await remember(c.env, "live", c.get("user").id, 60_000)}` }));
+api.get("/view", async (c) => c.json(await give(ledger(c).view())));
+api.get("/actions", async (c) => {
+  const query = z.object({ before: z.coerce.number().int().optional(), run: z.string().max(300).optional(), app: app.optional() }).safeParse(c.req.query());
+  return c.json(await give(ledger(c).list(query.data ?? {})));
+});
+api.get("/actions/:id", async (c) => c.json(await give(ledger(c).details(c.req.param("id")))));
+api.get("/actions/:id/trace", async (c) => c.json(await give(ledger(c).traceOf(c.req.param("id")))));
+const decision = z.object({ approve: z.boolean(), hash: z.string().length(64), args: z.record(z.string(), z.json()).optional() });
+api.post("/actions/:id/decision", async (c) => {
+  const { args, ...choice } = await body(c, decision);
+  return c.json(await give(ledger(c).decide(c.req.param("id"), { ...choice, by: c.get("user").id, ...(args && { args }) })));
+});
+
+const undo = z.object({ actions: z.array(id).min(1).max(500), dependents: z.boolean().default(false) });
+api.post("/undo/plan", async (c) => {
+  const { actions, dependents } = await body(c, undo);
+  return c.json(await give(ledger(c).plan(actions, dependents)));
+});
+api.post("/undo", async (c) => {
+  const { actions, dependents, hash: seen } = await body(c, undo.extend({ hash: z.string().length(64) }));
+  return c.json(await give(ledger(c).undo(actions, seen, c.get("user").id, dependents)));
+});
+
+api.put("/settings", async (c) => {
+  const change = await body(c, z.object({ rules, learn: z.boolean(), keepDays: z.int().min(1).max(365) }).partial());
+  if (change.rules) {
+    const wanted = change.rules.flatMap((entry) => (entry.kind === "second_person" ? [entry.who] : []));
+    const members = await c.env.DB.prepare("SELECT member_id FROM members WHERE owner_id = ?").bind(c.get("user").id).all<{ member_id: string }>();
+    if (wanted.some((member) => !members.results.some((row) => row.member_id === member))) throw new Problem(400, "invalid", "Choose someone who has accepted your invitation.");
+  }
+  return c.json(await give(ledger(c).configure(change as Parameters<ReturnType<typeof ledger>["configure"]>[0])));
+});
+api.post("/freeze", async (c) => c.json(await give(ledger(c).freeze((await body(c, z.object({ frozen: z.boolean() }))).frozen))));
+api.post("/forget", async (c) => {
+  const { tool, audience } = await body(c, z.object({ tool: z.string().max(80), audience: z.enum(["you", "team", "outside"]) }));
+  return c.json(await give(ledger(c).forget(tool, audience)));
+});
+api.post("/ask", async (c) => {
+  const { question, offset } = await body(c, z.object({ question: z.string().trim().min(1).max(500), offset: z.int().min(-840).max(840).default(0) }));
+  return c.json(await give(ledger(c).ask(question, offset)));
+});
+api.post("/assistant", async (c) => c.json({ text: await give(ledger(c).assist((await body(c, z.object({ request: z.string().trim().min(1).max(2_000) }))).request)) }));
+api.put("/model", async (c) => c.json(await give(ledger(c).setModel((await body(c, z.object({ model: z.object({ provider: z.string().max(40), key: z.string().trim().min(8).max(400) }).nullable() }))).model))));
+
+// ---- apps and assistants ----------------------------------------------------------------------------
+
+api.put("/apps/:app/connection", async (c) => {
+  if (c.get("user").guest) throw new Problem(403, "guest", "Keep this account first, then connect real apps.");
+  const secret = await body(c, z.union([z.object({ token: z.string().trim().min(10).max(500) }), z.object({ id: z.string().trim().min(10).max(200), secret: z.string().trim().min(10).max(200) })]));
+  return c.json({ who: await give(ledger(c).addConnection(c.req.param("app"), secret)) });
+});
+api.delete("/apps/:app/connection", async (c) => c.json(await give(ledger(c).removeConnection(c.req.param("app")))));
+api.put("/apps/:app", async (c) => c.json(await give(ledger(c).switchApp(c.req.param("app"), (await body(c, z.object({ on: z.boolean() }))).on))));
+api.get("/practice", async (c) => c.json(await give(ledger(c).practiceItems())));
+api.post("/practice/reset", async (c) => c.json(await give(ledger(c).resetPractice())));
+api.post("/practice/edit", async (c) => {
+  const { ref, change } = await body(c, z.object({ ref: z.object({ app, kind: app, id: z.string().max(500) }), change: z.record(z.string().max(40), z.json()) }));
+  return c.json(await give(ledger(c).editPractice(ref, change)));
+});
+api.get("/assistants", async (c) => {
+  const { items } = await c.env.OAUTH_PROVIDER.listUserGrants(c.get("user").id);
+  return c.json(items.map((grant) => ({ id: grant.id, name: (grant.metadata as { name?: string } | null)?.name ?? "Assistant", since: grant.createdAt * 1000 })));
+});
+api.delete("/assistants/:id", async (c) => {
+  await c.env.OAUTH_PROVIDER.revokeGrant(c.req.param("id"), c.get("user").id);
+  return c.json({ ok: true });
+});
+/** Lets the assistant sign-in page, which lives on the backend's own address, know who this is. */
+api.post("/handoff", async (c) => {
+  const { state } = await body(c, z.object({ state: z.string().length(64) }));
+  return c.json({ code: await remember(c.env, `handoff:${state}`, c.get("user").id, 60_000) });
+});
+
+// ---- people -------------------------------------------------------------------------------------------
+
+api.get("/people", async (c) => {
+  const me = c.get("user").id;
+  const [mine, theirs] = await c.env.DB.batch<{ id: string; name: string }>([
+    c.env.DB.prepare("SELECT users.id, users.name FROM members JOIN users ON users.id = member_id WHERE owner_id = ?").bind(me),
+    c.env.DB.prepare("SELECT users.id, users.name FROM members JOIN users ON users.id = owner_id WHERE member_id = ?").bind(me),
+  ]);
+  return c.json({ approvers: mine!.results, approvesFor: theirs!.results });
+});
+api.post("/people/invite", async (c) => {
+  if (c.get("user").guest) throw new Problem(403, "guest", "Keep this account first, then invite people.");
+  const code = token(16);
+  await c.env.DB.prepare("INSERT INTO invites VALUES (?, ?, ?)").bind(hash(code), c.get("user").id, Date.now() + 7 * 86_400_000).run();
+  return c.json({ url: `${c.env.PUBLIC_ORIGIN}/app/join/${code}` });
+});
+api.get("/people/invite/:code", async (c) => {
+  const row = await c.env.DB.prepare("SELECT users.name FROM invites JOIN users ON users.id = owner_id WHERE hash = ? AND expires > ?").bind(hash(c.req.param("code")), Date.now()).first<{ name: string }>();
+  if (!row) throw new Problem(404, "not_found", "This invitation has expired or was already used.");
+  return c.json(row);
+});
+api.post("/people/join", async (c) => {
+  const user = c.get("user");
+  if (user.guest) throw new Problem(403, "guest", "Keep this account first, so your approvals stay yours.");
+  const { code } = await body(c, z.object({ code: z.string().max(100) }));
+  const invite = await c.env.DB.prepare("SELECT owner_id FROM invites WHERE hash = ? AND expires > ?").bind(hash(code), Date.now()).first<{ owner_id: string }>();
+  if (!invite) throw new Problem(404, "not_found", "This invitation has expired or was already used.");
+  if (invite.owner_id === user.id) throw new Problem(400, "invalid", "This is your own invitation. Send it to someone else.");
+  await c.env.DB.batch([c.env.DB.prepare("INSERT OR IGNORE INTO members VALUES (?, ?, ?)").bind(invite.owner_id, user.id, Date.now()), c.env.DB.prepare("DELETE FROM invites WHERE hash = ?").bind(hash(code))]);
+  return c.json({ ok: true });
+});
+api.delete("/people/:id", async (c) => {
+  const [me, other] = [c.get("user").id, c.req.param("id")];
+  await c.env.DB.prepare("DELETE FROM members WHERE (owner_id = ?1 AND member_id = ?2) OR (owner_id = ?2 AND member_id = ?1)").bind(me, other).run();
+  // A rule that waits for someone who has left would block everything it covers.
+  for (const [owner, gone] of [[me, other], [other, me]] as const) {
+    const view = await ledgerOf(c.env, owner).view();
+    if (view.ok && view.value.settings.rules.some((entry) => entry.kind === "second_person" && entry.who === gone))
+      await give(ledgerOf(c.env, owner).configure({ rules: view.value.settings.rules.filter((entry) => entry.kind !== "second_person" || entry.who !== gone) }));
+  }
+  return c.json({ ok: true });
+});
+
+const approvesFor = async (c: C) =>
+  (await c.env.DB.prepare("SELECT users.id, users.name FROM members JOIN users ON users.id = owner_id WHERE member_id = ? LIMIT 20").bind(c.get("user").id).all<{ id: string; name: string }>()).results;
+/** Only what this person was asked to approve. They never see the rest of the account. */
+api.get("/shared", async (c) => {
+  const me = c.get("user").id;
+  const lists = await Promise.all((await approvesFor(c)).map(async (owner) => {
+    const actions = await give(ledger(c, owner.id).list({ status: ["asking"] }));
+    return actions.filter((action) => action.decision.needs === me).map((action) => ({ owner, action }));
+  }));
+  return c.json(lists.flat());
+});
+api.post("/shared/:owner/:id/decision", async (c) => {
+  const [me, owner] = [c.get("user").id, c.req.param("owner")];
+  const { approve, hash: seen } = await body(c, decision);
+  if (!(await approvesFor(c)).some((entry) => entry.id === owner)) throw new Problem(404, "not_found", "There is no such action.");
+  const mine = (await give(ledger(c, owner).list({ status: ["asking"] }))).find((action) => action.id === c.req.param("id") && action.decision.needs === me);
+  if (!mine) throw new Problem(404, "not_found", "There is no such action.");
+  return c.json(await give(ledger(c, owner).decide(mine.id, { approve, hash: seen, by: me })));
+});
+
+api.put("/push", async (c) => {
+  const { endpoint } = await body(c, z.object({ endpoint: z.url().max(1_000) }));
+  if (!isPushService(endpoint)) throw new Problem(400, "invalid", "This browser's notification service isn't supported.");
+  await c.env.DB.prepare("INSERT OR REPLACE INTO push_subscriptions VALUES (?, ?, ?)").bind(endpoint, c.get("user").id, Date.now()).run();
+  return c.json({ ok: true });
+});
+api.post("/push/remove", async (c) => {
+  const { endpoint } = await body(c, z.object({ endpoint: z.string().max(1_000) }));
+  await c.env.DB.prepare("DELETE FROM push_subscriptions WHERE endpoint = ? AND user_id = ?").bind(endpoint, c.get("user").id).run();
+  return c.json({ ok: true });
+});
+
+// ---- developers and data --------------------------------------------------------------------------------
+
+api.put("/tests/:id", async (c) => c.json(await give(ledger(c).saveTest(c.req.param("id"), (await body(c, z.object({ expect: z.enum(["allow", "hold", "ask", "block"]) }))).expect as SavedTest["expect"]))));
+api.delete("/tests/:id", async (c) => c.json(await give(ledger(c).removeTest(c.req.param("id")))));
+api.post("/replay", async (c) => {
+  const wanted = await body(c, z.object({ run: z.string().max(300), rules }));
+  return c.json(await give(ledger(c).replay(wanted.run, wanted.rules as Rule[])));
+});
+api.get("/export", async (c) => {
+  c.header("content-disposition", 'attachment; filename="takeback-export.json"');
+  return c.json(await give(ledger(c).exportAll()));
+});
+api.delete("/account", async (c) => {
+  await deleteAccount(c.env, c.get("user").id);
+  deleteCookie(c, COOKIE, { path: "/", secure: true });
+  return c.json({ ok: true });
+});
+
+export async function deleteAccount(env: Env, userId: string): Promise<void> {
+  const oauth = env.OAUTH_PROVIDER;
+  if (oauth) for (const grant of (await oauth.listUserGrants(userId)).items) await oauth.revokeGrant(grant.id, userId);
+  // The object ends itself once empty, which reaches us as an error.
+  await ledgerOf(env, userId).destroy().catch(() => undefined);
+  await env.DB.prepare("DELETE FROM users WHERE id = ?").bind(userId).run();
+}

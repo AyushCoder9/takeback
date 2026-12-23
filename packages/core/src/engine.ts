@@ -51,6 +51,7 @@ const OPEN: readonly Status[] = ["held", "asking"];
 const GOOD: readonly Outcome[] = ["restored", "copy", "compensated", "already"];
 export const UNDO_TOOL = "takeback_ask_undo";
 const CHECK_AGAIN = [2_000, 10_000, 60_000];
+const privateOf = (args: Fields, preview: Preview): Private => ({ args, ...(preview.outbound && { to: preview.outbound.to }), ...(preview.places && { places: preview.places }) });
 const day = (at: number) => new Date(at).toISOString().slice(0, 10);
 
 /** One account's ledger. All state lives in the store, so it can stop at any moment and carry on. */
@@ -150,7 +151,7 @@ export class Engine {
         ...(decision.verdict === "block" && { endedAt: at }),
         ...(decision.verdict === "allow" && { startedAt: at }),
       };
-      this.keep(action, { args, ...(preview.outbound && { to: preview.outbound.to }) });
+      this.keep(action, privateOf(args, preview));
       this.save(action, "proposed", action);
       if (decision.verdict !== "allow") return { action };
       return this.execute(action, args, preview);
@@ -201,7 +202,7 @@ export class Engine {
       if (choice.args !== undefined && connector) {
         args = connector.tools.find((spec) => spec.name === action.tool)!.parse(choice.args);
         const preview = await connector.describe(action.tool, args, (ref) => connector.snapshot(ref));
-        this.keep(action, { args, ...(preview.outbound && { to: preview.outbound.to }) });
+        this.keep(action, privateOf(args, preview));
         action = this.save(action, "edited", {
           summary: preview.summary, level: preview.level, audience: preview.audience, recovery: preview.recovery, caution: preview.caution,
           money: preview.money, hash: digest({ id, tool: action.tool, args }),
@@ -316,7 +317,8 @@ export class Engine {
     this.read(action.run, result.untrusted);
     const old = store.getPrivate(action.id)!;
     const links = this.link(action, effects, old.args);
-    this.keep(action, { args: old.args, ...(old.to && { to: old.to }), effects, output: result.output });
+    const { before: _, ...rest } = old;
+    this.keep(action, { ...rest, effects, output: result.output });
     for (const effect of effects) store.touch(refKey(effect.ref), action.id);
     return { action: this.save(action, "done", { status: "done", endedAt: this.ports.now(), links, error: undefined, due: undefined }), output: result.output };
   }
