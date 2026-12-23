@@ -54,6 +54,15 @@ export class MemoryStore implements Store {
     const text = this.kv.get(key);
     return text === undefined ? null : (JSON.parse(text) as T);
   }
+  keys(prefix: string) {
+    return [...this.kv.keys()].filter((key) => key.startsWith(prefix));
+  }
+  eventsOf(action: string) {
+    return this.log.filter((event) => event.action === action);
+  }
+  count() {
+    return this.actions.size;
+  }
   setKv(key: string, value: Json | null) {
     if (value === null) this.kv.delete(key);
     else this.kv.set(key, JSON.stringify(value));

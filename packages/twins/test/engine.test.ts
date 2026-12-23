@@ -31,7 +31,7 @@ describe("deciding", () => {
     world.set(event("1"), meeting("Gym"));
     world.set(event("2"), meeting("Review", ["priya@example.com"]));
     expect((await call("calendar_delete_event", { id: "1" })).action.status).toBe("done");
-    expect((await call("calendar_delete_event", { id: "2" })).action).toMatchObject({ status: "asking", decision: { rule: "hard" } });
+    expect((await call("calendar_delete_event", { id: "2" })).action).toMatchObject({ status: "asking", decision: { rule: "others" } });
     expect(world.get(event("2"))).not.toBeNull();
   });
 

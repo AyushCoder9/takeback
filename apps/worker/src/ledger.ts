@@ -1,7 +1,7 @@
 import { githubLive, githubWho, paypalSandbox, paypalWho, slackLive, slackWho } from "@takeback/apps/live";
 import {
-  type AccountView, type Action, type ActionQuery, type AppView, type Connector, type Details, Engine, type Fields, type Json, Refused, Rejected, type Rule, type SavedTest, type Settings,
-  UNDO_TOOL, answer, defaultSettings, firstBreak, hasLearned, replay, runTest, toTest, toTrace,
+  type AccountView, type Action, type ActionQuery, type Connector, type Details, Engine, type Fields, type Json, Refused, Rejected, type Rule, type SavedTest, type Settings,
+  UNDO_TOOL, answer, defaultSettings, detailsOf, firstBreak, replay, savedChat, savedTests, toTest, toTrace, viewOf,
 } from "@takeback/core";
 import { World, type WorldData, findTask, sampleWorld, twins } from "@takeback/twins";
 import { DurableObject } from "cloudflare:workers";
@@ -238,32 +238,8 @@ export class Ledger extends DurableObject<Env> {
 
   view(): Promise<Answer<AccountView>> {
     return this.answer(() => {
-      const { frozen, ...settings } = this.engine.settings();
-      const off = this.off();
       const own = this.store.getKv<Json>("model");
-      const apps: AppView[] = this.allApps().map(({ connector, mode, who }) => ({
-        app: connector.app, label: connector.label, mode, on: !off.includes(connector.app), ...(who && { who }),
-        tools: connector.tools.map(({ name, title, readOnly }) => ({ name, title, readOnly })),
-      }));
-      const learned = this.store.keys("learn:").flatMap((key) => {
-        const [, tool, audience] = key.split(":");
-        const tally = this.store.getKv<Json>(key) as unknown as { yes: number; no: number };
-        return hasLearned(tally) ? [{ tool: tool!, audience: audience!, yes: tally.yes }] : [];
-      });
-      const now = Date.now();
-      return {
-        frozen, settings, apps, learned,
-        waiting: this.store.list({ status: ["held", "asking"], limit: 200 }),
-        recent: this.store.list({ limit: 150 }).filter((action) => action.level !== "R0"),
-        total: this.store.count(),
-        tests: this.tests().map((test) => {
-          const { pass, decision } = runTest(test, this.engine.settings(), now);
-          return { ...test, pass, got: decision.verdict };
-        }),
-        assistant: { ready: !!own || !!this.env.AI, ownKey: !!own },
-        chat: (this.store.getKv<Json>("chat") ?? []) as unknown as AccountView["chat"],
-        intact: this.checkLog(),
-      };
+      return viewOf({ engine: this.engine, store: this.store, apps: this.allApps(), off: this.off(), assistant: { ready: !!own || !!this.env.AI, ownKey: !!own }, intact: this.checkLog(), now: Date.now() });
     });
   }
 
@@ -272,18 +248,7 @@ export class Ledger extends DurableObject<Env> {
   }
 
   details(id: string): Promise<Answer<Details>> {
-    return this.answer(async () => {
-      const action = this.store.get(id);
-      if (!action) throw new Refused("not_found", "There is no such action.");
-      const saved = this.store.getPrivate(id);
-      const connector = this.allApps().find((entry) => entry.connector.app === action.app)?.connector;
-      const effects = await Promise.all(
-        (saved?.effects ?? []).slice(0, 50).map(async ({ ref, before, after }) => ({
-          name: ref.id, kind: ref.kind, before, after, now: connector ? await connector.snapshot(ref).catch(() => null) : null,
-        })),
-      );
-      return { action, args: saved?.args ?? null, output: saved?.output ?? null, effects, events: this.store.eventsOf(id) };
-    });
+    return this.answer(() => detailsOf(id, this.store, this.allApps().map((entry) => entry.connector)));
   }
 
   ask(question: string, offset: number): Promise<Answer<ReturnType<typeof answer>>> {
@@ -375,7 +340,7 @@ export class Ledger extends DurableObject<Env> {
   }
 
   private say(from: "you" | "assistant", text: string) {
-    const chat = ((this.store.getKv<Json>("chat") ?? []) as unknown as AccountView["chat"]).slice(-39);
+    const chat = savedChat(this.store).slice(-39);
     chat.push({ from, text, at: Date.now() });
     this.store.setKv("chat", chat as unknown as Json);
     this.send({ type: "chat", chat });
@@ -420,15 +385,13 @@ export class Ledger extends DurableObject<Env> {
 
   // ---- for developers -----------------------------------------------------------------------------
 
-  private tests = () => (this.store.getKv<Json>("tests") ?? []) as unknown as SavedTest[];
-
   saveTest(id: string, expect: SavedTest["expect"]): Promise<Answer<null>> {
     return this.answer(() => {
       const action = this.store.get(id);
       if (!action) throw new Refused("not_found", "There is no such action.");
       const connector = this.allApps().find((entry) => entry.connector.app === action.app)?.connector;
       if (connector?.noLearning) throw new Refused("not_allowed", "This app's terms don't allow keeping its data for tests.");
-      const tests = this.tests().filter((test) => test.id !== id);
+      const tests = savedTests(this.store).filter((test) => test.id !== id);
       this.store.setKv("tests", [...tests, toTest(action, this.store.getPrivate(id), expect, id)].slice(-100) as unknown as Json);
       this.send({ type: "view" });
       return null;
@@ -436,7 +399,7 @@ export class Ledger extends DurableObject<Env> {
   }
   removeTest(id: string): Promise<Answer<null>> {
     return this.answer(() => {
-      this.store.setKv("tests", this.tests().filter((test) => test.id !== id) as unknown as Json);
+      this.store.setKv("tests", savedTests(this.store).filter((test) => test.id !== id) as unknown as Json);
       this.send({ type: "view" });
       return null;
     });

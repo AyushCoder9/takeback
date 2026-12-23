@@ -1,0 +1,32 @@
+{
+  "name": "@takeback/local",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "takeback-files": "./dist/cli.mjs"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "build": "esbuild src/cli.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/cli.mjs --banner:js='#!/usr/bin/env node\nimport{createRequire}from\"node:module\";const require=createRequire(import.meta.url);'",
+    "typecheck": "tsc -p .",
+    "test": "pnpm build && vitest run"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "^2.6.0",
+    "@takeback/apps": "workspace:*",
+    "@takeback/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "^2.6.0",
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

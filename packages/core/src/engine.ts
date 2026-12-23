@@ -3,7 +3,7 @@ import { type Entry, undoItem, writesOf } from "./merge";
 import { ASK_EXPIRES, type Tally, decide, defaultSettings, findCause } from "./policy";
 import {
   type Action, type Connector, type Decision, type Effect, type Fields, type ItemReceipt, type Json, type LedgerEvent, type Outcome,
-  type Preview, type Private, type Ref, Rejected, type RunResult, type Settings, type Snapshot, type State, type Status, type Store,
+  type Preview, type Private, type Ref, Rejected, type RunResult, type Settings, type Snapshot, type State, type Status, type Store, type Target,
   type UndoStep, type UntrustedText,
 } from "./types";
 
@@ -263,7 +263,7 @@ export class Engine {
       }
       const before: Snapshot[] = [];
       for (const target of preview.targets) before.push({ ref: target.ref, state: await connector.snapshot(target.ref) });
-      this.keep(action, { ...store.getPrivate(action.id)!, before });
+      this.keep(action, { ...store.getPrivate(action.id)!, before, targets: preview.targets });
       if (action.money) this.spend(action, 1);
       let result: RunResult;
       try {
@@ -274,7 +274,7 @@ export class Engine {
         if (action.money) this.spend(action, -1);
         return { action: this.save(action, "failed", { status: "failed", endedAt: this.ports.now(), error: message }) };
       }
-      return await this.finish(action, connector, preview, before, result);
+      return await this.finish(action, connector, preview.targets, before, result);
     } catch (error) {
       // Nothing was sent yet, or reading back failed. Look again later instead of guessing.
       const current = store.get(action.id) ?? action;
@@ -302,7 +302,7 @@ export class Engine {
   }
 
   /** Reads everything back and records what really changed. */
-  private async finish(action: Action, connector: Connector, preview: Preview, before: Snapshot[], result: RunResult): Promise<{ action: Action; output?: Json }> {
+  private async finish(action: Action, connector: Connector, targets: Target[], before: Snapshot[], result: RunResult): Promise<{ action: Action; output?: Json }> {
     const { store } = this.ports;
     const known = new Map(before.map((snapshot) => [refKey(snapshot.ref), snapshot.state]));
     const refs = [...before.map((snapshot) => snapshot.ref), ...(result.refs ?? []).filter((ref) => !known.has(refKey(ref)))];
@@ -310,14 +310,14 @@ export class Engine {
     for (const ref of refs) {
       const was = known.get(refKey(ref)) ?? null;
       const is = await connector.snapshot(ref);
-      const asserts = preview.targets.find((target) => refKey(target.ref) === refKey(ref))?.asserts;
+      const asserts = targets.find((target) => refKey(target.ref) === refKey(ref))?.asserts;
       const writes = writesOf(was, is, asserts, connector.kinds[ref.kind]);
       if (writes.length) effects.push({ ref, before: was, after: is, writes });
     }
     this.read(action.run, result.untrusted);
     const old = store.getPrivate(action.id)!;
     const links = this.link(action, effects, old.args);
-    const { before: _, ...rest } = old;
+    const { before: _, targets: __, ...rest } = old;
     this.keep(action, { ...rest, effects, output: result.output });
     for (const effect of effects) store.touch(refKey(effect.ref), action.id);
     return { action: this.save(action, "done", { status: "done", endedAt: this.ports.now(), links, error: undefined, due: undefined }), output: result.output };
@@ -390,13 +390,14 @@ export class Engine {
     if (!saved) return later();
     try {
       const connector = this.connector(action.app);
-      const preview = await connector.describe(action.tool, saved.args, (ref) => connector.snapshot(ref));
       const verdict = saved.before ? await connector.verify(action.tool, saved.args, action.id, saved.before) : { happened: "no" as const };
-      if (verdict.happened === "yes") await this.finish(action, connector, preview, saved.before ?? [], verdict.result);
+      if (verdict.happened === "yes") await this.finish(action, connector, saved.targets ?? [], saved.before ?? [], verdict.result);
       else if (verdict.happened === "no" && !this.settings().frozen) {
         if (action.money && saved.before) this.spend(action, -1);
         if (attempt >= CHECK_AGAIN.length - 1) this.save(action, "failed", { status: "failed", endedAt: now(), due: undefined, error: "It did not happen." });
         else {
+          // It didn't happen, so the item is still there to describe.
+          const preview = await connector.describe(action.tool, saved.args, (ref) => connector.snapshot(ref));
           const again = this.save(action, "retried", { status: "executing", startedAt: now(), due: undefined });
           const after = await this.execute(again, saved.args, preview);
           if (after.action.status === "unknown") this.save(after.action, "checked", { checks: attempt + 1, due: now() + CHECK_AGAIN[Math.min(attempt + 1, 2)]! });

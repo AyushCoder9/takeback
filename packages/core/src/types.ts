@@ -216,6 +216,7 @@ export interface Private {
   effects?: Effect[];
   /** State read just before running, kept so a lost reply can be checked. */
   before?: Snapshot[];
+  targets?: Target[];
   /** One entry per item, written before the item is touched so an undo can resume. */
   undo?: UndoStep[];
   output?: Json;
@@ -277,6 +278,9 @@ export interface Store {
   touching(ref: string): string[];
   getKv<T extends Json>(key: string): T | null;
   setKv(key: string, value: Json | null): void;
+  keys(prefix: string): string[];
+  eventsOf(action: string): LedgerEvent[];
+  count(): number;
 }
 
 export interface ActionQuery {

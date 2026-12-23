@@ -88,21 +88,23 @@ export function decide(preview: Preview, context: Context): Decision {
   const hold = wait === undefined ? DEFAULT_WAIT : wait * 1000;
   if (to.length && to.every((address) => rules("trust").some((rule) => matchesPerson(rule.who, address))))
     return { verdict: "allow", rule: "trust", reason: "You trust everyone who will see this." };
+  const noWait: Decision = { verdict: "allow", rule: "wait", reason: "You chose not to wait for this app." };
   if (preview.outbound) {
     const quiet = Math.max(0, ...rules("quiet").map((rule) => quietFor(rule, now)));
     if (quiet) return { verdict: "hold", rule: "quiet", reason: "It is quiet hours, so this waits until they end.", wait: Math.max(quiet, hold) };
+    if (!hold) return noWait;
     return { verdict: "hold", rule: "outbound", reason: "Once sent, this can't be fully taken back.", wait: hold };
   }
 
   const fallback: Decision =
     preview.level === "R4"
       ? { verdict: "ask", rule: "permanent", reason: "This can't be undone." }
-      : preview.level === "R3"
-        ? { verdict: "ask", rule: "hard", reason: "This is hard to undo." }
-        : preview.audience === "outside"
-          ? { verdict: "ask", rule: "others", reason: "Other people will notice this." }
+      : preview.audience === "outside"
+        ? { verdict: "ask", rule: "others", reason: "Other people will notice this." }
+        : preview.level === "R3"
+          ? { verdict: "ask", rule: "hard", reason: "This is hard to undo." }
           : preview.level === "R2" && preview.audience === "team"
-            ? { verdict: "hold", rule: "team", reason: "Your team will notice this.", wait: hold }
+            ? hold ? { verdict: "hold", rule: "team", reason: "Your team will notice this.", wait: hold } : noWait
             : { verdict: "allow", rule: "undoable", reason: "This can be undone." };
   const learnable = settings.learn && preview.recovery !== "none" && preview.level !== "R4" && preview.audience !== "outside";
   if (fallback.verdict !== "allow" && learnable && hasLearned(context.tally))

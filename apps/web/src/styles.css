@@ -1,45 +1,67 @@
-:root {
-  --spruce: #123c36;
-  --frost: #e6edf0;
-  --rose: #e2557b;
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Hanken Grotesk Variable", system-ui, sans-serif;
+  --font-display: "Schibsted Grotesk Variable", system-ui, sans-serif;
+  --color-spruce: #123c36;
+  --color-spruce-deep: #0c2b27;
+  --color-spruce-soft: #1f5a51;
+  --color-rose: #e2557b;
+  --color-rose-ink: #a92049;
+  --color-frost: #e6edf0;
+  --color-ground: light-dark(#e6edf0, #0f2622);
+  --color-sheet: light-dark(#fafcfc, #163430);
+  --color-sunk: light-dark(#dbe5e9, #0b1f1c);
+  --color-line: light-dark(#c5d3d9, #2a4f49);
+  --color-ink: light-dark(#1a2228, #e8f0ef);
+  --color-soft: light-dark(#4b5b64, #a9c0bb);
+  --color-act: light-dark(#123c36, #f2b9c8);
+  --color-on-act: light-dark(#ffffff, #3a0e1c);
+  --color-need: light-dark(#a92049, #ff9db6);
+  --color-need-soft: light-dark(#fbe3ea, #4a1f2d);
+  --color-good: light-dark(#23663a, #97d6a4);
+  --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
 }
-* {
-  box-sizing: border-box;
-  margin: 0;
+
+@layer base {
+  :root { color-scheme: light dark; accent-color: var(--color-rose); }
+  :root[data-theme="light"] { color-scheme: light; }
+  :root[data-theme="dark"] { color-scheme: dark; }
+  body { background: var(--color-ground); color: var(--color-ink); font-family: var(--font-sans); font-size: 1.0625rem; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+  h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.02em; line-height: 1.12; text-wrap: balance; }
+  p { text-wrap: pretty; }
+  button, select, summary { cursor: pointer; }
+  :disabled { cursor: not-allowed; }
+  :focus-visible { outline: 3px solid var(--color-rose); outline-offset: 2px; }
+  ::selection { background: var(--color-rose); color: #fff; }
+  * { scrollbar-width: thin; scrollbar-color: var(--color-line) transparent; }
+  time, .num { font-variant-numeric: tabular-nums; }
+  a { text-underline-offset: 0.2em; }
 }
-body {
-  min-height: 100vh;
-  background: var(--spruce);
-  color: var(--frost);
-  font-family: "Hanken Grotesk Variable", system-ui, sans-serif;
+
+@utility press {
+  transition: transform 140ms var(--ease-out-strong), background-color 140ms ease, border-color 140ms ease;
+  &:active:not(:disabled) { transform: scale(0.97); }
 }
-main {
-  max-width: 64rem;
-  min-height: 100vh;
-  margin: 0 auto;
-  padding: clamp(1.25rem, 5vw, 4rem);
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 1.5rem;
+@utility field {
+  min-height: 2.75rem;
+  border-radius: 0.75rem;
+  border: 1.5px solid var(--color-line);
+  background: var(--color-sheet);
+  padding: 0.5rem 0.75rem;
+  width: 100%;
+  &::placeholder { color: var(--color-soft); opacity: 1; }
 }
-.brand {
-  font-weight: 700;
-  color: var(--rose);
+
+.backdrop { background: rgb(8 28 25 / 0.55); transition: opacity 180ms ease; }
+.backdrop[data-starting-style], .backdrop[data-ending-style] { opacity: 0; }
+.sheet { transition: transform 260ms cubic-bezier(0.32, 0.72, 0, 1), opacity 200ms ease; }
+.sheet[data-starting-style], .sheet[data-ending-style] { transform: translateX(3rem); opacity: 0; }
+.pop { transform-origin: var(--transform-origin); transition: transform 150ms var(--ease-out-strong), opacity 150ms ease; }
+.pop[data-starting-style], .pop[data-ending-style] { transform: scale(0.97); opacity: 0; }
+@media (max-width: 47.99rem) {
+  .sheet[data-starting-style], .sheet[data-ending-style] { transform: translateY(4rem); }
 }
-h1 {
-  font-family: "Schibsted Grotesk Variable", system-ui, sans-serif;
-  font-size: clamp(2.5rem, 8vw, 5.5rem);
-  line-height: 1;
-  letter-spacing: -0.02em;
-  text-wrap: balance;
-}
-.lead {
-  max-width: 34rem;
-  font-size: 1.25rem;
-  line-height: 1.5;
-}
-.status {
-  border-top: 2px dashed var(--rose);
-  padding-top: 1rem;
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { transition-duration: 1ms !important; animation-duration: 1ms !important; scroll-behavior: auto !important; }
 }
