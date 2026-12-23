@@ -1,11 +1,14 @@
 import { type Connector, type Fields, type Json, type Ref, Rejected, type RunResult, type State } from "@takeback/core";
 import { list, text } from "../spec";
 import { slack } from "../specs/chat";
-import { type Fetch, call } from "./http";
+import { call, type Fetch } from "./http";
 
 const PLAIN: Record<string, string> = {
-  cant_update_message: "Slack only lets the app change its own messages.", cant_delete_message: "Slack only lets the app delete its own messages.",
-  not_in_channel: "Add the app to that channel in Slack first.", channel_not_found: "There is no channel with that name.", invalid_auth: "Slack no longer accepts this connection. Connect it again.",
+  cant_update_message: "Slack only lets the app change its own messages.",
+  cant_delete_message: "Slack only lets the app delete its own messages.",
+  not_in_channel: "Add the app to that channel in Slack first.",
+  channel_not_found: "There is no channel with that name.",
+  invalid_auth: "Slack no longer accepts this connection. Connect it again.",
 };
 const NOT_SURE = ["internal_error", "fatal_error", "request_timeout", "service_unavailable"];
 
@@ -93,5 +96,7 @@ export async function slackWho(token: string, fetcher: Fetch = (input, init) => 
   const { json } = await call(fetcher, "https://slack.com/api/auth.test", { method: "POST", headers: { authorization: `Bearer ${token}` } });
   const reply = json as Fields;
   if (!reply.ok) throw new Rejected("Slack did not accept that token.");
-  return list([reply.team ?? "", reply.user ?? ""]).filter(Boolean).join(" / ");
+  return list([reply.team ?? "", reply.user ?? ""])
+    .filter(Boolean)
+    .join(" / ");
 }

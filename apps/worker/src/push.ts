@@ -1,7 +1,10 @@
 import type { Env } from "./env";
 
 const url64 = (data: ArrayBuffer | Uint8Array | string) =>
-  btoa(typeof data === "string" ? data : String.fromCharCode(...new Uint8Array(data as ArrayBuffer))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  btoa(typeof data === "string" ? data : String.fromCharCode(...new Uint8Array(data as ArrayBuffer)))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
 
 async function vapid(env: Env, endpoint: string): Promise<string> {
   const key = await crypto.subtle.importKey("jwk", JSON.parse(env.VAPID_PRIVATE!) as JsonWebKey, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);

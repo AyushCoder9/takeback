@@ -44,7 +44,10 @@ function ledger(connector: Connector) {
 function fakeGitHub() {
   const files = new Map<string, { sha: string; content: string }>([["main:src/a.ts", { sha: "s1", content: "one\ntwo\nthree\nfour\nfive\n" }]]);
   const issues = new Map<number, Fields>([[1, { number: 1, title: "Bug", body: "It breaks", state: "open", labels: [{ name: "bug" }] }]]);
-  const branches = new Map([["main", "c1"], ["old", "c0"]]);
+  const branches = new Map([
+    ["main", "c1"],
+    ["old", "c0"],
+  ]);
   const comments = new Map<number, Fields>();
   let n = 1;
   const api = server((method, path, body, headers): Reply => {
@@ -54,7 +57,19 @@ function fakeGitHub() {
     if (match) {
       const key = `${match[2] ?? String(body.branch)}:${match[1]}`;
       const file = files.get(key);
-      if (method === "GET") return file ? { json: { type: "file", encoding: "base64", sha: file.sha, content: Buffer.from(file.content).toString("base64").replace(/(.{60})/g, "$1\n") } } : { status: 404, json: { message: "Not Found" } };
+      if (method === "GET")
+        return file
+          ? {
+              json: {
+                type: "file",
+                encoding: "base64",
+                sha: file.sha,
+                content: Buffer.from(file.content)
+                  .toString("base64")
+                  .replace(/(.{60})/g, "$1\n"),
+              },
+            }
+          : { status: 404, json: { message: "Not Found" } };
       if (file && body.sha !== file.sha) return { status: 409, json: { message: "sha does not match" } };
       if (method === "DELETE") files.delete(key);
       else files.set(key, { sha: `s${++n}`, content: Buffer.from(String(body.content), "base64").toString() });

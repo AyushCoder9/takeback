@@ -34,12 +34,16 @@ export default {
   /** Once a day: remove guests who never came back, and anything past its date. */
   async scheduled(_event, env, ctx) {
     const now = Date.now();
-    const { results } = await env.DB.prepare("SELECT id FROM users WHERE guest = 1 AND seen < ? LIMIT 20").bind(now - IDLE_GUEST).all<{ id: string }>();
+    const { results } = await env.DB.prepare("SELECT id FROM users WHERE guest = 1 AND seen < ? LIMIT 20")
+      .bind(now - IDLE_GUEST)
+      .all<{ id: string }>();
     ctx.waitUntil(
       Promise.all([
         ...results.map(({ id }) => deleteAccount(env, id)),
         env.DB.batch(["sessions", "challenges", "invites"].map((table) => env.DB.prepare(`DELETE FROM ${table} WHERE expires < ?`).bind(now))),
-        env.DB.prepare("DELETE FROM usage WHERE day < ? OR (what LIKE 'guest:%' AND day < ?)").bind(new Date(now - 90 * 86_400_000).toISOString().slice(0, 10), new Date(now).toISOString().slice(0, 10)).run(),
+        env.DB.prepare("DELETE FROM usage WHERE day < ? OR (what LIKE 'guest:%' AND day < ?)")
+          .bind(new Date(now - 90 * 86_400_000).toISOString().slice(0, 10), new Date(now).toISOString().slice(0, 10))
+          .run(),
       ]),
     );
   },

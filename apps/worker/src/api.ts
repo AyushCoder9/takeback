@@ -3,10 +3,8 @@ import type { Rule, SavedTest } from "@takeback/core";
 import { type Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import * as z from "zod";
-import {
-  AuthError, type User, createSession, createUser, endSession, finishPasskey, finishProvider, finishSignIn, newRecoveryCode, providers, remember, startPasskey, startProvider, startSignIn, useRecoveryCode, userFor,
-} from "./auth";
-import { type Env, count, ledgerOf } from "./env";
+import { AuthError, createSession, createUser, endSession, finishPasskey, finishProvider, finishSignIn, newRecoveryCode, providers, remember, startPasskey, startProvider, startSignIn, type User, useRecoveryCode, userFor } from "./auth";
+import { count, type Env, ledgerOf } from "./env";
 import type { Answer } from "./ledger";
 import { isPushService } from "./push";
 import { hash, token } from "./seal";
@@ -15,10 +13,15 @@ type App = { Bindings: Env; Variables: { user: User } };
 type C = Context<App>;
 export const COOKIE = "__Host-takeback";
 const NEW_ACCOUNTS_A_DAY = 3_000;
-const NEW_ACCOUNTS_EACH = 20;
+/** Generous, because whole mobile networks can share one address. */
+const NEW_ACCOUNTS_EACH = 60;
 
 class Problem extends Error {
-  constructor(readonly status: 400 | 401 | 403 | 404 | 409 | 429 | 502, readonly code: string, message: string) {
+  constructor(
+    readonly status: 400 | 401 | 403 | 404 | 409 | 429 | 502,
+    readonly code: string,
+    message: string,
+  ) {
     super(message);
   }
 }
@@ -54,8 +57,7 @@ export const rule: z.ZodType<Rule> = z.discriminatedUnion("kind", [
 ]);
 const rules = z.array(rule).max(100);
 
-const signIn = async (c: C, userId: string) =>
-  setCookie(c, COOKIE, await createSession(c.env, userId), { path: "/", secure: true, httpOnly: true, sameSite: "Lax", maxAge: 60 * 86_400 });
+const signIn = async (c: C, userId: string) => setCookie(c, COOKIE, await createSession(c.env, userId), { path: "/", secure: true, httpOnly: true, sameSite: "Lax", maxAge: 60 * 86_400 });
 const ledger = (c: C, owner = c.get("user").id) => ledgerOf(c.env, owner);
 
 export const api = new Hono<App>().basePath("/api");
@@ -83,8 +85,14 @@ api.get("/status", async (c) => {
   const started = Date.now();
   const checks = { accounts: false, ledger: false };
   await Promise.all([
-    c.env.DB.prepare("SELECT 1").first().then(() => (checks.accounts = true)).catch(() => undefined),
-    ledgerOf(c.env, "status-check").start("").then(() => (checks.ledger = true)).catch(() => undefined),
+    c.env.DB.prepare("SELECT 1")
+      .first()
+      .then(() => (checks.accounts = true))
+      .catch(() => undefined),
+    ledgerOf(c.env, "status-check")
+      .start("")
+      .then(() => (checks.ledger = true))
+      .catch(() => undefined),
   ]);
   return c.json({ ok: Object.values(checks).every(Boolean), checks, ms: Date.now() - started });
 });
@@ -102,8 +110,7 @@ api.get("/me", async (c) => {
 api.post("/guest", async (c) => {
   if (await userFor(c.env, getCookie(c, COOKIE))) return c.json({ ok: true });
   const address = c.req.header("x-vercel-forwarded-for") ?? c.req.header("cf-connecting-ip") ?? "unknown";
-  if ((await count(c.env.DB, `guest:${hash(address).slice(0, 16)}`)) > NEW_ACCOUNTS_EACH || (await count(c.env.DB, "guests")) > NEW_ACCOUNTS_A_DAY)
-    throw new Problem(429, "busy", "Too many new accounts today. The demo on the home page still works.");
+  if ((await count(c.env.DB, `guest:${hash(address).slice(0, 16)}`)) > Number(c.env.GUESTS_PER_ADDRESS ?? NEW_ACCOUNTS_EACH) || (await count(c.env.DB, "guests")) > NEW_ACCOUNTS_A_DAY) throw new Problem(429, "busy", "Too many new accounts today. The demo on the home page still works.");
   await signIn(c, (await createUser(c.env)).id);
   return c.json({ ok: true });
 });
@@ -250,11 +257,15 @@ api.get("/people", async (c) => {
 api.post("/people/invite", async (c) => {
   if (c.get("user").guest) throw new Problem(403, "guest", "Keep this account first, then invite people.");
   const code = token(16);
-  await c.env.DB.prepare("INSERT INTO invites VALUES (?, ?, ?)").bind(hash(code), c.get("user").id, Date.now() + 7 * 86_400_000).run();
+  await c.env.DB.prepare("INSERT INTO invites VALUES (?, ?, ?)")
+    .bind(hash(code), c.get("user").id, Date.now() + 7 * 86_400_000)
+    .run();
   return c.json({ url: `${c.env.PUBLIC_ORIGIN}/app/join/${code}` });
 });
 api.get("/people/invite/:code", async (c) => {
-  const row = await c.env.DB.prepare("SELECT users.name FROM invites JOIN users ON users.id = owner_id WHERE hash = ? AND expires > ?").bind(hash(c.req.param("code")), Date.now()).first<{ name: string }>();
+  const row = await c.env.DB.prepare("SELECT users.name FROM invites JOIN users ON users.id = owner_id WHERE hash = ? AND expires > ?")
+    .bind(hash(c.req.param("code")), Date.now())
+    .first<{ name: string }>();
   if (!row) throw new Problem(404, "not_found", "This invitation has expired or was already used.");
   return c.json(row);
 });
@@ -272,23 +283,26 @@ api.delete("/people/:id", async (c) => {
   const [me, other] = [c.get("user").id, c.req.param("id")];
   await c.env.DB.prepare("DELETE FROM members WHERE (owner_id = ?1 AND member_id = ?2) OR (owner_id = ?2 AND member_id = ?1)").bind(me, other).run();
   // A rule that waits for someone who has left would block everything it covers.
-  for (const [owner, gone] of [[me, other], [other, me]] as const) {
+  for (const [owner, gone] of [
+    [me, other],
+    [other, me],
+  ] as const) {
     const view = await ledgerOf(c.env, owner).view();
-    if (view.ok && view.value.settings.rules.some((entry) => entry.kind === "second_person" && entry.who === gone))
-      await give(ledgerOf(c.env, owner).configure({ rules: view.value.settings.rules.filter((entry) => entry.kind !== "second_person" || entry.who !== gone) }));
+    if (view.ok && view.value.settings.rules.some((entry) => entry.kind === "second_person" && entry.who === gone)) await give(ledgerOf(c.env, owner).configure({ rules: view.value.settings.rules.filter((entry) => entry.kind !== "second_person" || entry.who !== gone) }));
   }
   return c.json({ ok: true });
 });
 
-const approvesFor = async (c: C) =>
-  (await c.env.DB.prepare("SELECT users.id, users.name FROM members JOIN users ON users.id = owner_id WHERE member_id = ? LIMIT 20").bind(c.get("user").id).all<{ id: string; name: string }>()).results;
+const approvesFor = async (c: C) => (await c.env.DB.prepare("SELECT users.id, users.name FROM members JOIN users ON users.id = owner_id WHERE member_id = ? LIMIT 20").bind(c.get("user").id).all<{ id: string; name: string }>()).results;
 /** Only what this person was asked to approve. They never see the rest of the account. */
 api.get("/shared", async (c) => {
   const me = c.get("user").id;
-  const lists = await Promise.all((await approvesFor(c)).map(async (owner) => {
-    const actions = await give(ledger(c, owner.id).list({ status: ["asking"] }));
-    return actions.filter((action) => action.decision.needs === me).map((action) => ({ owner, action }));
-  }));
+  const lists = await Promise.all(
+    (await approvesFor(c)).map(async (owner) => {
+      const actions = await give(ledger(c, owner.id).list({ status: ["asking"] }));
+      return actions.filter((action) => action.decision.needs === me).map((action) => ({ owner, action }));
+    }),
+  );
   return c.json(lists.flat());
 });
 api.post("/shared/:owner/:id/decision", async (c) => {
@@ -334,6 +348,8 @@ export async function deleteAccount(env: Env, userId: string): Promise<void> {
   const oauth = env.OAUTH_PROVIDER;
   if (oauth) for (const grant of (await oauth.listUserGrants(userId)).items) await oauth.revokeGrant(grant.id, userId);
   // The object ends itself once empty, which reaches us as an error.
-  await ledgerOf(env, userId).destroy().catch(() => undefined);
+  await ledgerOf(env, userId)
+    .destroy()
+    .catch(() => undefined);
   await env.DB.prepare("DELETE FROM users WHERE id = ?").bind(userId).run();
 }

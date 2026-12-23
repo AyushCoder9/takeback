@@ -2,12 +2,19 @@
   "name": "takeback",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@10.13.1",
+  "packageManager": "pnpm@10.34.10",
   "scripts": {
-    "dev": "pnpm --filter web build && pnpm --filter worker dev",
+    "dev": "pnpm --parallel --filter web --filter worker dev",
     "build": "pnpm --filter web build",
     "typecheck": "pnpm -r typecheck",
-    "test": "pnpm -r test",
-    "deploy": "pnpm build && pnpm --filter worker run deploy"
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "test": "pnpm -r --filter=!e2e --filter=!evals test",
+    "test:browser": "pnpm --filter e2e test",
+    "quality": "pnpm --filter evals start",
+    "deploy:backend": "node scripts/deploy-backend.mjs"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.12"
   }
 }

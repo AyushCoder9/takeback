@@ -1,6 +1,6 @@
-import { SELF, env as raw } from "cloudflare:test";
-import type { Env } from "../src/env";
+import { env as raw, SELF } from "cloudflare:test";
 import type { AccountView } from "@takeback/core";
+import type { Env } from "../src/env";
 
 export const env = raw as unknown as Env;
 export const HOST = "https://gate.test";
@@ -11,7 +11,9 @@ export class Person {
   private cookies = new Map<string, string>();
   async fetch(path: string, init: RequestInit = {}): Promise<Response> {
     const response = await SELF.fetch(path.startsWith("http") ? path : HOST + path, {
-      redirect: "manual", ...init, headers: { origin: ORIGIN, cookie: [...this.cookies].map(([key, value]) => `${key}=${value}`).join("; "), ...(init.headers as Record<string, string>) },
+      redirect: "manual",
+      ...init,
+      headers: { origin: ORIGIN, cookie: [...this.cookies].map(([key, value]) => `${key}=${value}`).join("; "), ...(init.headers as Record<string, string>) },
     });
     for (const line of response.headers.getSetCookie()) {
       const [pair] = line.split(";");
@@ -39,7 +41,9 @@ export class Person {
   /** An account that has been kept, without driving a real passkey. */
   static async member(name = "Ayesha"): Promise<Person> {
     const person = await Person.guest();
-    await env.DB.prepare("UPDATE users SET guest = 0, name = ? WHERE id = ?").bind(name, await person.id()).run();
+    await env.DB.prepare("UPDATE users SET guest = 0, name = ? WHERE id = ?")
+      .bind(name, await person.id())
+      .run();
     return person;
   }
 }

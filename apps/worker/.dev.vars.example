@@ -1,2 +1,3 @@
 # Copy to .dev.vars. Create the key with: openssl rand -hex 32
 MASTER_KEY=
+GUESTS_PER_ADDRESS=100000

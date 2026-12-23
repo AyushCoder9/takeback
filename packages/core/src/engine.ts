@@ -1,10 +1,29 @@
 import { canonical, digest, nameOf, refKey, without } from "./json";
 import { type Entry, undoItem, writesOf } from "./merge";
-import { ASK_EXPIRES, type Tally, decide, defaultSettings, findCause } from "./policy";
+import { ASK_EXPIRES, decide, defaultSettings, findCause, type Tally } from "./policy";
 import {
-  type Action, type Connector, type Decision, type Effect, type Fields, type ItemReceipt, type Json, type LedgerEvent, type Outcome,
-  type Preview, type Private, type Ref, Rejected, type RunResult, type Settings, type Snapshot, type State, type Status, type Store, type Target,
-  type UndoStep, type UntrustedText,
+  type Action,
+  type Connector,
+  type Decision,
+  type Effect,
+  type Fields,
+  type ItemReceipt,
+  type Json,
+  type LedgerEvent,
+  type Outcome,
+  type Preview,
+  type Private,
+  type Ref,
+  Rejected,
+  type RunResult,
+  type Settings,
+  type Snapshot,
+  type State,
+  type Status,
+  type Store,
+  type Target,
+  type UndoStep,
+  type UntrustedText,
 } from "./types";
 
 export interface Ports {
@@ -42,7 +61,10 @@ export interface UndoPlan {
 }
 
 export class Refused extends Error {
-  constructor(readonly code: "not_found" | "changed" | "not_allowed" | "invalid" | "wrong_state", message: string) {
+  constructor(
+    readonly code: "not_found" | "changed" | "not_allowed" | "invalid" | "wrong_state",
+    message: string,
+  ) {
     super(message);
   }
 }
@@ -132,18 +154,28 @@ export class Engine {
       const args = connector ? connector.tools.find((spec) => spec.name === proposal.tool)!.parse(proposal.args) : (proposal.args as Fields);
       const preview = connector ? await connector.describe(proposal.tool, args, (ref) => connector.snapshot(ref)) : await this.describeUndo(args);
       const app = connector?.app ?? "takeback";
-      const decision: Decision = connector
-        ? this.judge(app, proposal.tool, proposal.run, args, preview, connector.noLearning)
-        : { verdict: "ask", rule: "undo", reason: "Your AI asked to take something back." };
+      const decision: Decision = connector ? this.judge(app, proposal.tool, proposal.run, args, preview, connector.noLearning) : { verdict: "ask", rule: "undo", reason: "Your AI asked to take something back." };
 
       const status: Status = { allow: "executing", hold: "held", ask: "asking", block: "blocked" }[decision.verdict] as Status;
       const at = now();
       const last = store.lastEvent();
       const actionId = id();
       const action: Action = {
-        id: actionId, seq: (last?.seq ?? 0) + 1, at, run: proposal.run, agent: proposal.agent, app, tool: proposal.tool,
-        summary: preview.summary, level: preview.level, audience: preview.audience, recovery: preview.recovery,
-        status, decision, hash: digest({ id: actionId, tool: proposal.tool, args }), links: [],
+        id: actionId,
+        seq: (last?.seq ?? 0) + 1,
+        at,
+        run: proposal.run,
+        agent: proposal.agent,
+        app,
+        tool: proposal.tool,
+        summary: preview.summary,
+        level: preview.level,
+        audience: preview.audience,
+        recovery: preview.recovery,
+        status,
+        decision,
+        hash: digest({ id: actionId, tool: proposal.tool, args }),
+        links: [],
         ...(preview.caution && { caution: preview.caution }),
         ...(preview.money && { money: preview.money }),
         ...(decision.verdict === "hold" && { due: at + decision.wait! }),
@@ -162,9 +194,13 @@ export class Engine {
     const { store, now } = this.ports;
     const settings = this.settings();
     const trusted = [store.getKv<string>(`said:${run}`) ?? "", ...settings.rules.map((rule) => ("who" in rule ? rule.who : ""))].join(" ");
-    const read = (store.getKv<Json>(`read:${run}`) ?? []) as unknown as UntrustedText[];
+    // Changing a file means repeating parts of it. Only text from somewhere else is suspicious.
+    const read = ((store.getKv<Json>(`read:${run}`) ?? []) as unknown as UntrustedText[]).filter(({ source }) => !preview.places?.some((place) => source === `the file ${place}`));
     return decide(preview, {
-      app, tool, settings, now: now(),
+      app,
+      tool,
+      settings,
+      now: now(),
       spent: (per, currency) => store.getKv<number>(`spent:${currency}:${per === "day" ? day(now()) : day(now()).slice(0, 7)}`) ?? 0,
       tally: noLearning ? null : (store.getKv<Json>(`learn:${tool}:${preview.audience}`) as unknown as Tally | null),
       cause: preview.level === "R0" && !preview.outbound ? null : findCause(args, read, trusted),
@@ -190,8 +226,7 @@ export class Engine {
       let action = this.require(id);
       if (!OPEN.includes(action.status)) throw new Refused("wrong_state", "This was already decided.");
       if (action.hash !== choice.hash) throw new Refused("changed", "This changed since you saw it. Look again before deciding.");
-      if (action.decision.needs && action.decision.needs !== choice.by && choice.approve)
-        throw new Refused("not_allowed", action.decision.reason);
+      if (action.decision.needs && action.decision.needs !== choice.by && choice.approve) throw new Refused("not_allowed", action.decision.reason);
       const connector = action.app === "takeback" ? null : this.connector(action.app);
       this.learn(action, choice.approve, connector?.noLearning);
       if (!choice.approve) return { action: this.save(action, "stopped", { status: "stopped", decidedBy: choice.by, endedAt: now(), due: undefined }) };
@@ -204,8 +239,13 @@ export class Engine {
         const preview = await connector.describe(action.tool, args, (ref) => connector.snapshot(ref));
         this.keep(action, privateOf(args, preview));
         action = this.save(action, "edited", {
-          summary: preview.summary, level: preview.level, audience: preview.audience, recovery: preview.recovery, caution: preview.caution,
-          money: preview.money, hash: digest({ id, tool: action.tool, args }),
+          summary: preview.summary,
+          level: preview.level,
+          audience: preview.audience,
+          recovery: preview.recovery,
+          caution: preview.caution,
+          money: preview.money,
+          hash: digest({ id, tool: action.tool, args }),
         });
       }
       return this.start(action, choice.by, choice.args !== undefined);
@@ -222,8 +262,14 @@ export class Engine {
     if (differs && !fresh) {
       return {
         action: this.save(action, "asked_again", {
-          status: "asking", summary: preview.summary, level: preview.level, audience: preview.audience, recovery: preview.recovery,
-          caution: preview.caution, due: this.ports.now() + ASK_EXPIRES, hash: digest({ id: action.id, tool: action.tool, args, again: this.ports.now() }),
+          status: "asking",
+          summary: preview.summary,
+          level: preview.level,
+          audience: preview.audience,
+          recovery: preview.recovery,
+          caution: preview.caution,
+          due: this.ports.now() + ASK_EXPIRES,
+          hash: digest({ id: action.id, tool: action.tool, args, again: this.ports.now() }),
           decision: { ...action.decision, verdict: "ask", rule: "changed", reason: "Things changed while this was waiting." },
         }),
       };
@@ -358,8 +404,7 @@ export class Engine {
         else this.save(action, "interrupted", { status: "unknown", checks: 0, due: now(), error: "Interrupted before the reply arrived." });
       }
       for (const action of store.list({ status: ["unknown"] })) if (action.due !== undefined && action.due <= now()) await this.check(action);
-      for (const action of store.list({ status: ["asking"] }))
-        if (action.due !== undefined && action.due <= now()) this.save(action, "expired", { status: "stopped", endedAt: now(), due: undefined, error: "Nobody answered in time." });
+      for (const action of store.list({ status: ["asking"] })) if (action.due !== undefined && action.due <= now()) this.save(action, "expired", { status: "stopped", endedAt: now(), due: undefined, error: "Nobody answered in time." });
       if (!this.settings().frozen)
         for (const action of store.list({ status: ["held"] })) if (action.due !== undefined && action.due <= now()) await this.start(action, "time").catch((error) => this.save(action, "failed", { status: "failed", endedAt: now(), due: undefined, error: String(error instanceof Error ? error.message : error) }));
       for (const id of store.expire(now())) {
@@ -378,7 +423,8 @@ export class Engine {
     const later = () => {
       const pause = CHECK_AGAIN[attempt + 1];
       this.save(action, "checked", {
-        checks: attempt + 1, due: pause === undefined ? undefined : now() + pause,
+        checks: attempt + 1,
+        due: pause === undefined ? undefined : now() + pause,
         ...(pause === undefined && { error: "The app never confirmed this. Check it yourself." }),
       });
     };
@@ -413,9 +459,7 @@ export class Engine {
     if (!wake) return;
     const waiting = store.list({ status: ["held", "asking", "unknown", "executing", "undoing"] });
     const frozen = this.settings().frozen;
-    const times = waiting.flatMap((action) =>
-      action.status === "executing" || action.status === "undoing" ? [this.ports.now() + 60_000] : action.due === undefined || (frozen && action.status === "held") ? [] : [action.due],
-    );
+    const times = waiting.flatMap((action) => (action.status === "executing" || action.status === "undoing" ? [this.ports.now() + 60_000] : action.due === undefined || (frozen && action.status === "held") ? [] : [action.due]));
     wake(times.length ? Math.min(...times) : null);
   }
 
@@ -426,7 +470,11 @@ export class Engine {
     const names = plan.actions.map((id) => this.require(id).summary);
     return {
       summary: names.length === 1 ? `Undo: ${names[0]}` : `Undo ${names.length} actions, starting with: ${names[0]}`,
-      level: "R1", audience: "you", recovery: "exact", targets: [], ...(plan.cautions[0] && { caution: plan.cautions[0] }),
+      level: "R1",
+      audience: "you",
+      recovery: "exact",
+      targets: [],
+      ...(plan.cautions[0] && { caution: plan.cautions[0] }),
     };
   };
 
@@ -497,12 +545,17 @@ export class Engine {
         if (changes && action.recovery === "compensate") [outcome, note] = ["compensated", action.caution ?? "It is made good another way."];
         items.push({ actionId: action.id, ref, name, outcome, note, before: current, after: result.to });
         states.set(key, result.to);
-        pretend.set(key, history.map((entry) => (entry.actionId === action.id ? { ...entry, undo: { seq: 1e12 - action.seq, before: current, after: result.to } } : entry)));
+        pretend.set(
+          key,
+          history.map((entry) => (entry.actionId === action.id ? { ...entry, undo: { seq: 1e12 - action.seq, before: current, after: result.to } } : entry)),
+        );
       }
     }
     const order = actions.map((action) => action.id);
     return {
-      actions: order, items, dependents: this.dependentsOf(chosen),
+      actions: order,
+      items,
+      dependents: this.dependentsOf(chosen),
       cautions: [...new Set(actions.flatMap((action) => (action.caution ? [action.caution] : [])))],
       hash: digest({ order, items: items.map(({ ref, outcome, after, before }) => ({ ref: refKey(ref), outcome, after, before })) }),
     };
@@ -572,8 +625,7 @@ export class Engine {
     try {
       const now = await connector.snapshot(step.ref);
       if (matches(now)) return { ...step, done: true };
-      if (canonical(without(now, ignore)) !== canonical(without(step.before, ignore)))
-        return { ...step, after: now, outcome: "kept_yours", note: "You changed it while this ran, so your version stays.", done: true };
+      if (canonical(without(now, ignore)) !== canonical(without(step.before, ignore))) return { ...step, after: now, outcome: "kept_yours", note: "You changed it while this ran, so your version stays.", done: true };
       const change = step.after === null ? { ref: step.ref, to: null } : { ref: step.ref, to: step.after, from: now };
       const { ref, how } = await connector.revert(change, `${action.id}-undo-${step.seq}`);
       if (refKey(ref) !== refKey(step.ref)) {

@@ -2,7 +2,7 @@ import { type Change, type Connector, type Fields, type Json, type Ref, Rejected
 import { list, text } from "../spec";
 import { replaceOnce } from "../specs/files";
 import { branchId, fileId, github, issueId } from "../specs/github";
-import { type Fetch, call, compare } from "./http";
+import { call, compare, type Fetch } from "./http";
 
 const MARK = /\n*<!-- takeback:([\w-]+) -->/;
 const bytes = (content: string) => {
@@ -24,8 +24,7 @@ const splitFile = (id: string) => {
 const url = (path: string) => path.split("/").map(encodeURIComponent).join("/");
 
 export function githubLive(token: string, fetcher: Fetch = (input, init) => fetch(input, init)): Connector {
-  const api = (path: string, init: { method?: string; body?: Json; allow?: number[] } = {}) =>
-    call(fetcher, `https://api.github.com${path}`, { ...init, headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "user-agent": "takeback", "x-github-api-version": "2022-11-28" } });
+  const api = (path: string, init: { method?: string; body?: Json; allow?: number[] } = {}) => call(fetcher, `https://api.github.com${path}`, { ...init, headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "user-agent": "takeback", "x-github-api-version": "2022-11-28" } });
 
   async function getFile(repo: string, branch: string, path: string): Promise<{ sha: string; content: string } | null> {
     const { status, json } = await api(`/repos/${repo}/contents/${url(path)}?ref=${encodeURIComponent(branch)}`, { allow: [404] });
@@ -106,7 +105,12 @@ export function githubLive(token: string, fetcher: Fetch = (input, init) => fetc
       }
       case "github_list_files": {
         const { json } = await api(`/repos/${repo}/git/trees/${encodeURIComponent(branch)}?recursive=1`);
-        return { output: (fields(json).tree as Fields[]).filter((entry) => entry.type === "blob").map((entry) => entry.path!).slice(0, 2_000) };
+        return {
+          output: (fields(json).tree as Fields[])
+            .filter((entry) => entry.type === "blob")
+            .map((entry) => entry.path!)
+            .slice(0, 2_000),
+        };
       }
       case "github_read_file": {
         const file = await getFile(repo, branch, path);

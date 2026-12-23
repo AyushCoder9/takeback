@@ -67,7 +67,16 @@ export function HistoryFabric({ actions, chosen, onChoose, rows = 7 }: { actions
   const [label, setLabel] = useState("");
   return (
     <div ref={box} aria-hidden hidden={failed}>
-      <canvas ref={canvas} style={{ width: cols * SIZE + 4, height: rows * SIZE * 0.82 + 12, cursor: label ? "pointer" : "default" }} onMouseMove={(event) => setLabel(find(event)?.summary ?? "")} onMouseLeave={() => setLabel("")} onClick={(event) => { const action = find(event); if (action) onChoose(action.id); }} />
+      <canvas
+        ref={canvas}
+        style={{ width: cols * SIZE + 4, height: rows * SIZE * 0.82 + 12, cursor: label ? "pointer" : "default" }}
+        onMouseMove={(event) => setLabel(find(event)?.summary ?? "")}
+        onMouseLeave={() => setLabel("")}
+        onClick={(event) => {
+          const action = find(event);
+          if (action) onChoose(action.id);
+        }}
+      />
       <p className="h-6 truncate text-[0.95rem] text-soft">{label}</p>
     </div>
   );

@@ -17,8 +17,22 @@ export const calendar: AppSpec = {
   kinds: { event: { sets: ["guests"], text: ["notes"] } },
   tools: tools("calendar", {
     list_events: { title: "List events", description: "Lists calendar events, optionally between two dates or matching some words.", readOnly: true, schema: z.object({ from: when.optional(), to: when.optional(), query: z.string().optional() }) },
-    create_event: { title: "Create an event", description: "Creates a calendar event. Guests are invited.", schema: z.object({ ...fields }).partial().required({ title: true, start: true, end: true }) },
-    update_event: { title: "Change an event", description: "Changes the given fields of one event.", schema: z.object({ id: z.string(), ...fields }).partial().required({ id: true }) },
+    create_event: {
+      title: "Create an event",
+      description: "Creates a calendar event. Guests are invited.",
+      schema: z
+        .object({ ...fields })
+        .partial()
+        .required({ title: true, start: true, end: true }),
+    },
+    update_event: {
+      title: "Change an event",
+      description: "Changes the given fields of one event.",
+      schema: z
+        .object({ id: z.string(), ...fields })
+        .partial()
+        .required({ id: true }),
+    },
     delete_event: { title: "Delete an event", description: "Deletes one event.", schema: z.object({ id: z.string() }) },
   }),
   async describe(tool, args, read) {
@@ -27,7 +41,10 @@ export const calendar: AppSpec = {
       const guests = list(args.guests);
       return {
         summary: `Create "${short(text(args.title))}"${guests.length ? ` and invite ${guests.length}` : ""}`,
-        level: guests.length ? "R3" : "R1", audience: guests.length ? "outside" : "you", recovery: "exact", targets: [],
+        level: guests.length ? "R3" : "R1",
+        audience: guests.length ? "outside" : "you",
+        recovery: "exact",
+        targets: [],
         ...(guests.length && { caution: "Guests will be told about it, and told again if it is removed." }),
       };
     }
@@ -39,7 +56,9 @@ export const calendar: AppSpec = {
     const asserts: Fields = pick(args, Object.keys(fields));
     return {
       summary: `${remove ? "Delete" : "Change"} "${short(text(event.title))}"`,
-      level: guests.length ? "R3" : "R1", audience: guests.length ? "outside" : "you", recovery: remove ? "copy" : "exact",
+      level: guests.length ? "R3" : "R1",
+      audience: guests.length ? "outside" : "you",
+      recovery: remove ? "copy" : "exact",
       targets: [{ ref: target, asserts }],
       ...(remove ? { caution: guests.length ? "It comes back as a new event, and guests may be told again." : "It comes back as a new event." } : guests.length ? { caution: "Guests may be told about the change." } : {}),
       places: [text(event.title)],

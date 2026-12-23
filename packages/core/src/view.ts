@@ -1,7 +1,7 @@
 import type { Engine } from "./engine";
 import { Refused } from "./engine";
-import { type Details, type SavedTest, runTest } from "./insight";
-import { type Tally, hasLearned } from "./policy";
+import { type Details, runTest, type SavedTest } from "./insight";
+import { hasLearned, type Tally } from "./policy";
 import type { Action, Connector, Json, Rule, Store } from "./types";
 
 export interface AppView {
@@ -47,9 +47,16 @@ export const savedChat = (store: Store) => (store.getKv<Json>("chat") ?? []) as 
 export function viewOf({ engine, store, apps, off, assistant, intact, now }: ViewSource): AccountView {
   const { frozen, ...settings } = engine.settings();
   return {
-    frozen, settings, assistant, intact,
+    frozen,
+    settings,
+    assistant,
+    intact,
     apps: apps.map(({ connector, mode, who }) => ({
-      app: connector.app, label: connector.label, mode, on: !off.includes(connector.app), ...(who && { who }),
+      app: connector.app,
+      label: connector.label,
+      mode,
+      on: !off.includes(connector.app),
+      ...(who && { who }),
       tools: connector.tools.map(({ name, title, readOnly }) => ({ name, title, readOnly })),
     })),
     waiting: store.list({ status: ["held", "asking"], limit: 200 }),
@@ -74,8 +81,6 @@ export async function detailsOf(id: string, store: Store, connectors: readonly C
   if (!action) throw new Refused("not_found", "There is no such action.");
   const saved = store.getPrivate(id);
   const connector = connectors.find((candidate) => candidate.app === action.app);
-  const effects = await Promise.all(
-    (saved?.effects ?? []).slice(0, 50).map(async ({ ref, before, after }) => ({ name: ref.id, kind: ref.kind, before, after, now: connector ? await connector.snapshot(ref).catch(() => null) : null })),
-  );
+  const effects = await Promise.all((saved?.effects ?? []).slice(0, 50).map(async ({ ref, before, after }) => ({ name: ref.id, kind: ref.kind, before, after, now: connector ? await connector.snapshot(ref).catch(() => null) : null })));
   return { action, args: saved?.args ?? null, output: saved?.output ?? null, effects, events: store.eventsOf(id) };
 }

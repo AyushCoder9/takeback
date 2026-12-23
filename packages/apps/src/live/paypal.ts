@@ -1,7 +1,7 @@
 import { type Connector, type Fields, type Json, type Ref, Rejected, type RunResult, type State } from "@takeback/core";
 import { text } from "../spec";
 import { paypal } from "../specs/money";
-import { type Fetch, call } from "./http";
+import { call, type Fetch } from "./http";
 
 /** Fixed on purpose: this connector can never reach real money. */
 const HOST = "https://api-m.sandbox.paypal.com";

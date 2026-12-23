@@ -6,11 +6,7 @@ import type { Fields, KindSpec, State } from "../src/types";
 
 const kind: KindSpec = { sets: ["labels"], text: ["body"] };
 
-type Op =
-  | { by: "agent" | "human"; do: "create" }
-  | { by: "agent" | "human"; do: "set"; field: "a" | "b"; value: number }
-  | { by: "agent" | "human"; do: "label"; name: string; on: boolean }
-  | { by: "agent" | "human"; do: "delete" };
+type Op = { by: "agent" | "human"; do: "create" } | { by: "agent" | "human"; do: "set"; field: "a" | "b"; value: number } | { by: "agent" | "human"; do: "label"; name: string; on: boolean } | { by: "agent" | "human"; do: "delete" };
 
 /** The pretend app. Operations on something that does not exist do nothing. */
 function step(state: State, op: Op, human: number): State {
@@ -25,8 +21,7 @@ function step(state: State, op: Op, human: number): State {
 }
 
 const normal = (state: State) => canonical(state && { ...state, labels: [...(state.labels as string[])].sort() });
-const asserted = (op: Op): Fields =>
-  op.do === "set" ? { [op.field]: op.value } : op.do === "label" ? { labels: op.on ? { $add: [op.name] } : { $remove: [op.name] } } : {};
+const asserted = (op: Op): Fields => (op.do === "set" ? { [op.field]: op.value } : op.do === "label" ? { labels: op.on ? { $add: [op.name] } : { $remove: [op.name] } } : {});
 
 const who = fc.constantFrom("agent" as const, "agent" as const, "human" as const);
 const op: fc.Arbitrary<Op> = fc.oneof(
@@ -71,8 +66,7 @@ describe("undo", () => {
           if (next.by === "human" && normal(after) === normal(state)) return;
           acted.set(at, next);
           everExisted = true;
-          if (next.by === "agent")
-            history.push({ seq: at, actionId: String(at), before: state, after, writes: writesOf(state, after, asserted(next), kind) });
+          if (next.by === "agent") history.push({ seq: at, actionId: String(at), before: state, after, writes: writesOf(state, after, asserted(next), kind) });
           state = after;
         });
         let expected = start;
@@ -105,11 +99,13 @@ describe("undo", () => {
       fc.property(fc.uniqueArray(edit, { selector: (e) => e.line, maxLength: 6 }), fc.array(fc.boolean(), { minLength: 6, maxLength: 6 }), (edits, coin) => {
         const page = (on: number[]) => Array.from({ length: 30 }, (_, i) => (i % 5 === 2 && on.includes((i - 2) / 5) ? `edited ${i}` : `line ${i}`)).join("\n");
         const live = edits.map((e) => e.line);
-        const history: Entry[] = edits.map((e, i) => {
-          const before = { body: page(live.slice(0, i)) };
-          const after = { body: page(live.slice(0, i + 1)) };
-          return { seq: i, actionId: e.by === "agent" ? String(i) : "", before, after, writes: writesOf(before, after, {}, kind) };
-        }).filter((past) => past.actionId !== "");
+        const history: Entry[] = edits
+          .map((e, i) => {
+            const before = { body: page(live.slice(0, i)) };
+            const after = { body: page(live.slice(0, i + 1)) };
+            return { seq: i, actionId: e.by === "agent" ? String(i) : "", before, after, writes: writesOf(before, after, {}, kind) };
+          })
+          .filter((past) => past.actionId !== "");
         let state: State = { body: page(live) };
         const removed = new Set<number>();
         let seq = 100;

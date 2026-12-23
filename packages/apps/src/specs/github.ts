@@ -22,7 +22,11 @@ export const github: AppSpec = {
     list_issues: { title: "List issues", description: "Lists open issues in a repository.", readOnly: true, schema: z.object({ repo }) },
     read_issue: { title: "Read an issue", description: "Reads one issue and its comments.", readOnly: true, schema: z.object({ repo, number }) },
     create_issue: { title: "Create an issue", description: "Opens a new issue.", schema: z.object({ repo, title: z.string().min(1).max(256), body: z.string().default(""), labels: labels.default([]) }) },
-    update_issue: { title: "Change an issue", description: "Changes the title, text, state or labels of an issue. Labels replace the current ones.", schema: z.object({ repo, number, title: z.string().min(1).max(256).optional(), body: z.string().optional(), state: z.enum(["open", "closed"]).optional(), labels: labels.optional() }) },
+    update_issue: {
+      title: "Change an issue",
+      description: "Changes the title, text, state or labels of an issue. Labels replace the current ones.",
+      schema: z.object({ repo, number, title: z.string().min(1).max(256).optional(), body: z.string().optional(), state: z.enum(["open", "closed"]).optional(), labels: labels.optional() }),
+    },
     comment: { title: "Comment on an issue", description: "Adds a comment to an issue or pull request.", schema: z.object({ repo, number, text: z.string().min(1) }) },
     list_files: { title: "List files", description: "Lists files on a branch.", readOnly: true, schema: z.object({ repo, branch }) },
     read_file: { title: "Read a file", description: "Reads one text file from a branch.", readOnly: true, schema: z.object({ repo, branch, path }) },
@@ -35,18 +39,19 @@ export const github: AppSpec = {
   async describe(tool, args, read): Promise<Preview> {
     const name = text(args.repo);
     const reads: Record<string, string> = {
-      github_list_repos: "Look at your repositories", github_list_issues: `Look at issues in ${name}`, github_read_issue: `Read issue #${text(args.number)} in ${name}`,
-      github_list_files: `List files in ${name}`, github_read_file: `Read ${text(args.path)} in ${name}`,
+      github_list_repos: "Look at your repositories",
+      github_list_issues: `Look at issues in ${name}`,
+      github_read_issue: `Read issue #${text(args.number)} in ${name}`,
+      github_list_files: `List files in ${name}`,
+      github_read_file: `Read ${text(args.path)} in ${name}`,
     };
     if (reads[tool]) return looks(reads[tool]);
     const home = await read(ref("github", "repo", name));
     if (!home) throw missing(`repository called ${name}`);
     const audience: Audience = home.private ? "team" : "outside";
     const places = [name];
-    if (tool === "github_create_issue")
-      return { summary: `Open issue "${short(text(args.title))}" in ${name}`, level: "R2", audience, recovery: "compensate", caution: "GitHub can't delete issues here, so it is closed instead.", targets: [], places };
-    if (tool === "github_comment")
-      return { summary: `Comment on #${text(args.number)} in ${name}: "${short(text(args.text))}"`, level: "R3", audience, recovery: "compensate", caution: "The comment is deleted, but people may have read it.", targets: [], places, outbound: { to: [name], content: text(args.text) } };
+    if (tool === "github_create_issue") return { summary: `Open issue "${short(text(args.title))}" in ${name}`, level: "R2", audience, recovery: "compensate", caution: "GitHub can't delete issues here, so it is closed instead.", targets: [], places };
+    if (tool === "github_comment") return { summary: `Comment on #${text(args.number)} in ${name}: "${short(text(args.text))}"`, level: "R3", audience, recovery: "compensate", caution: "The comment is deleted, but people may have read it.", targets: [], places, outbound: { to: [name], content: text(args.text) } };
     if (tool === "github_update_issue") {
       const target = ref("github", "issue", issueId(args));
       const issue = await read(target);
@@ -73,7 +78,11 @@ export const github: AppSpec = {
     if (!file && tool !== "github_write_file") throw missing(`file called ${at}`);
     const isMain = home.default_branch === onBranch;
     const base: Omit<Preview, "summary" | "targets"> = {
-      level: isMain ? "R2" : "R1", audience: "team", recovery: "exact", caution: "The change is put back with a new commit. History keeps both.", places: [...places, at, `${name}/${at}`],
+      level: isMain ? "R2" : "R1",
+      audience: "team",
+      recovery: "exact",
+      caution: "The change is put back with a new commit. History keeps both.",
+      places: [...places, at, `${name}/${at}`],
     };
     if (tool === "github_delete_file") return { ...base, summary: `Delete ${at} on ${onBranch}`, targets: [{ ref: target }] };
     const content = tool === "github_edit_file" ? replaceOnce(file, text(args.find), text(args.replace)) : text(args.content);

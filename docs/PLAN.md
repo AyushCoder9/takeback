@@ -1,6 +1,6 @@
 # Takeback: implementation plan
 
-Last updated: 22 December 2026. Status: planning. "Takeback" is a working name (see [section 20](#20-open-decisions)).
+Last updated: 23 December 2026. Status: built, with the differences listed in [changes from the plan](decisions/0001-changes-from-the-plan.md). The text below is the original plan. "Takeback" is a working name (see [section 20](#20-open-decisions)).
 
 Numbers marked **target** are goals we have not measured yet. Items marked **to confirm** must be checked against official documentation before we code them.
 

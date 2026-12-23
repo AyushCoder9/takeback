@@ -35,6 +35,8 @@
   :focus-visible { outline: 3px solid var(--color-rose); outline-offset: 2px; }
   ::selection { background: var(--color-rose); color: #fff; }
   * { scrollbar-width: thin; scrollbar-color: var(--color-line) transparent; }
+  /* Grid items may shrink below their content, so long names wrap instead of widening the page. */
+  .grid { grid-template-columns: minmax(0, 1fr); }
   time, .num { font-variant-numeric: tabular-nums; }
   a { text-underline-offset: 0.2em; }
 }

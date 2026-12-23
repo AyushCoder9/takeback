@@ -2,6 +2,9 @@ import type { Fields, Json, Preview, Ref, ToolSpec } from "@takeback/core";
 import { Rejected } from "@takeback/core";
 import * as z from "zod";
 
+// The site forbids eval, and zod tests for it unless told not to.
+z.config({ jitless: true });
+
 export interface ToolDef {
   title: string;
   description: string;
@@ -36,11 +39,9 @@ export const text = (value: Json | undefined) => (typeof value === "string" ? va
 export const list = (value: Json | undefined) => (Array.isArray(value) ? value.map(text) : []);
 export const short = (value: string, max = 60) => (value.length > max ? `${value.slice(0, max - 3)}...` : value);
 export const missing = (what: string) => new Rejected(`There is no ${what}.`);
-export const amount = (minor: number, currency: string) =>
-  new Intl.NumberFormat("en", { style: "currency", currency, minimumFractionDigits: minor % 100 ? 2 : 0 }).format(minor / 100);
+export const amount = (minor: number, currency: string) => new Intl.NumberFormat("en", { style: "currency", currency, minimumFractionDigits: minor % 100 ? 2 : 0 }).format(minor / 100);
 
 /** Only the listed fields, and only when they were given. */
-export const pick = (args: Fields, names: readonly string[]): Fields =>
-  Object.fromEntries(names.filter((name) => args[name] !== undefined).map((name) => [name, args[name]!]));
+export const pick = (args: Fields, names: readonly string[]): Fields => Object.fromEntries(names.filter((name) => args[name] !== undefined).map((name) => [name, args[name]!]));
 export const ref = (app: string, kind: string, id: Json | undefined): Ref => ({ app, kind, id: text(id) });
 export { z };

@@ -33,7 +33,10 @@ export const mail: AppSpec = {
     const [add, remove] = [list(args.add), list(args.remove)];
     return {
       summary: `Label ${subject}: ${[...add.map((label) => `+${label}`), ...remove.map((label) => `-${label}`)].join(" ") || "no change"}`,
-      level: "R1", audience: "you", recovery: "exact", targets: [{ ref: target, asserts: { labels: { $add: add, $remove: remove } } }],
+      level: "R1",
+      audience: "you",
+      recovery: "exact",
+      targets: [{ ref: target, asserts: { labels: { $add: add, $remove: remove } } }],
     };
   },
 };

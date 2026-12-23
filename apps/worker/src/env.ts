@@ -1,5 +1,5 @@
-import type { OAuthHelpers } from "@cloudflare/workers-oauth-provider";
 import type { DurableObject } from "cloudflare:workers";
+import type { OAuthHelpers } from "@cloudflare/workers-oauth-provider";
 import type { Ledger } from "./ledger";
 
 export interface Env {
@@ -12,6 +12,8 @@ export interface Env {
   /** 32 random bytes in hex. Protects every stored detail. */
   MASTER_KEY: string;
   ADMIN_TOKEN?: string;
+  /** Only for local tests, which all come from one address. */
+  GUESTS_PER_ADDRESS?: string;
   /** Present when Workers AI is switched on. */
   AI?: { run(model: string, input: unknown): Promise<unknown> };
   VAPID_PUBLIC?: string;
@@ -28,9 +30,6 @@ export const ledgerOf = (env: Env, owner: string) => env.LEDGER.getByName(owner)
 
 /** Counts something for the day. Returns the new total. */
 export async function count(db: D1Database, what: string, by = 1): Promise<number> {
-  const row = await db
-    .prepare("INSERT INTO usage (day, what, n) VALUES (?1, ?2, ?3) ON CONFLICT (day, what) DO UPDATE SET n = n + ?3 RETURNING n")
-    .bind(new Date().toISOString().slice(0, 10), what, by)
-    .first<{ n: number }>();
+  const row = await db.prepare("INSERT INTO usage (day, what, n) VALUES (?1, ?2, ?3) ON CONFLICT (day, what) DO UPDATE SET n = n + ?3 RETURNING n").bind(new Date().toISOString().slice(0, 10), what, by).first<{ n: number }>();
   return row?.n ?? 0;
 }

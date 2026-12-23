@@ -1,7 +1,5 @@
-import {
-  type AccountView, type Action, Engine, type Fields, type Json, MemoryStore, answer, detailsOf, firstBreak, replay, savedChat, savedTests, toTest, toTrace, viewOf, defaultSettings,
-} from "@takeback/core";
-import { type Fault, World, type WorldData, findTask, sampleWorld, twins } from "@takeback/twins";
+import { type AccountView, type Action, answer, defaultSettings, detailsOf, Engine, type Fields, firstBreak, type Json, MemoryStore, replay, savedChat, savedTests, toTest, toTrace, viewOf } from "@takeback/core";
+import { type Fault, findTask, sampleWorld, twins, World, type WorldData } from "@takeback/twins";
 import type { Client } from "./types";
 
 /** The real engine over pretend apps, entirely in this tab. Nothing is sent anywhere. */
@@ -50,8 +48,13 @@ export class DemoClient implements Client {
 
   view() {
     this.snapshot ??= viewOf({
-      engine: this.engine, store: this.store, apps: twins(this.world).map((connector) => ({ connector, mode: "practice" as const })), off: this.off,
-      assistant: { ready: false, ownKey: false }, intact: true, now: this.now(),
+      engine: this.engine,
+      store: this.store,
+      apps: twins(this.world).map((connector) => ({ connector, mode: "practice" as const })),
+      off: this.off,
+      assistant: { ready: false, ownKey: false },
+      intact: true,
+      now: this.now(),
     });
     return this.snapshot;
   }
@@ -88,7 +91,10 @@ export class DemoClient implements Client {
   }
   assist: Client["assist"] = async (request) => {
     this.say("you", request);
-    const task = findTask(request, this.connectors().map((connector) => connector.app));
+    const task = findTask(
+      request,
+      this.connectors().map((connector) => connector.app),
+    );
     if (!task) return this.say("assistant", "In the demo I know the listed jobs. Pick one of them.");
     const run = `demo:${this.now()}`;
     const reply = await task.run(async (tool, args) => {
@@ -116,7 +122,10 @@ export class DemoClient implements Client {
     this.changed();
   };
   replay: Client["replay"] = async (run, rules) =>
-    replay(this.store.list({ run }).map((action) => ({ action, saved: this.store.getPrivate(action.id) })), { ...defaultSettings(), learn: false, rules }).map(({ action, was, now, changed }) => ({ id: action.id, summary: action.summary, was: was.verdict, now: now.verdict, reason: now.reason, changed }));
+    replay(
+      this.store.list({ run }).map((action) => ({ action, saved: this.store.getPrivate(action.id) })),
+      { ...defaultSettings(), learn: false, rules },
+    ).map(({ action, was, now, changed }) => ({ id: action.id, summary: action.summary, was: was.verdict, now: now.verdict, reason: now.reason, changed }));
   trace: Client["trace"] = async (id) => toTrace(this.store.get(id)!, this.store.eventsOf(id));
 
   // ---- only in the demo ---------------------------------------------------------------------------

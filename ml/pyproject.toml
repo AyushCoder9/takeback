@@ -1,0 +1,6 @@
+[project]
+name = "takeback-ml"
+version = "1.0.0"
+description = "Can a small model spot tools that are hard to undo?"
+requires-python = ">=3.12,<3.14"
+dependencies = ["numpy", "pyyaml", "scikit-learn", "torch", "transformers"]

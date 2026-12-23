@@ -5,8 +5,7 @@ import type { Fields, Json, KindSpec, Outcome, State, Write } from "./types";
 type SetChange = { $add?: Json[]; $remove?: Json[] };
 
 const elements = (value: Json | undefined): Json[] => (Array.isArray(value) ? value : []);
-const isSetChange = (value: Json | undefined): value is SetChange & Fields =>
-  typeof value === "object" && value !== null && !Array.isArray(value) && ("$add" in value || "$remove" in value);
+const isSetChange = (value: Json | undefined): value is SetChange & Fields => typeof value === "object" && value !== null && !Array.isArray(value) && ("$add" in value || "$remove" in value);
 
 /** Everything an action wrote to one item, including values it set that already held. */
 export function writesOf(before: State, after: State, asserts: Fields = {}, kind: KindSpec = {}): Write[] {
@@ -21,9 +20,7 @@ export function writesOf(before: State, after: State, asserts: Fields = {}, kind
     if (kind.sets?.includes(name)) {
       const old = new Set(elements(was).map(canonical));
       const now = new Set(elements(is).map(canonical));
-      const insisted = isSetChange(asserted)
-        ? [...(asserted.$add ?? []), ...(asserted.$remove ?? [])].map(canonical)
-        : elements(asserted).map(canonical);
+      const insisted = isSetChange(asserted) ? [...(asserted.$add ?? []), ...(asserted.$remove ?? [])].map(canonical) : elements(asserted).map(canonical);
       for (const element of new Set([...old, ...now, ...insisted])) {
         if (old.has(element) === now.has(element) && !insisted.includes(element)) continue;
         writes.push({ path: `${name}/${element}`, before: old.has(element), after: now.has(element) });
@@ -101,12 +98,7 @@ interface Source {
 function timeline(history: Entry[], current: State, path: string): Source[] {
   const at = (state: State): Json => (path === "$" ? !!state : readPath(state ?? {}, path));
   const seen = (state: State) => path === "$" || !!state;
-  const steps = history
-    .flatMap((entry) => [
-      { seq: entry.seq, by: entry.actionId, before: entry.before, after: entry.after, wrote: entry.writes.some((w) => w.path === path) },
-      ...(entry.undo ? [{ ...entry.undo, by: null, wrote: false }] : []),
-    ])
-    .sort((a, b) => a.seq - b.seq);
+  const steps = history.flatMap((entry) => [{ seq: entry.seq, by: entry.actionId, before: entry.before, after: entry.after, wrote: entry.writes.some((w) => w.path === path) }, ...(entry.undo ? [{ ...entry.undo, by: null, wrote: false }] : [])]).sort((a, b) => a.seq - b.seq);
 
   const first = steps.find((step) => seen(step.before));
   let value: Json = first ? at(first.before) : null;
@@ -159,19 +151,14 @@ export function undoItem(history: Entry[], actionId: string, current: State, kin
   const later = history.slice(index + 1).filter((candidate) => !candidate.undo);
   const gone = (by: string) => by === actionId || history.some((past) => past.actionId === by && past.undo);
   const settled = (path: string) => timeline(history, current, path).findLast((source) => !gone(source.by))!;
-  const valueOf = (path: string, fallback: Json): Json =>
-    kind.text?.includes(path) ? (replayText(timeline(history, current, path), gone) ?? fallback) : settled(path).value;
+  const replayed = (path: string, fallback: Json): Json => (kind.text?.includes(path) ? (replayText(timeline(history, current, path), gone) ?? fallback) : settled(path).value);
 
   if (!entry.before && entry.after) {
     if (!current) return { to: null, outcome: "already", note: "It was already removed." };
     if (later.length) return { to: current, outcome: "kept_later", note: "A later action still uses it, so it stays." };
     const paths = Object.keys(current).filter((name) => !kind.ignore?.includes(name) && !kind.sets?.includes(name));
-    const edited =
-      paths.some((path) => settled(path).by === "person") ||
-      writesOf(lastSeen(history), current, {}, kind).length > 0;
-    return edited
-      ? { to: current, outcome: "kept_yours", note: "You changed it since, so it stays." }
-      : { to: null, outcome: "restored", note: "Removed." };
+    const edited = paths.some((path) => settled(path).by === "person") || writesOf(lastSeen(history), current, {}, kind).length > 0;
+    return edited ? { to: current, outcome: "kept_yours", note: "You changed it since, so it stays." } : { to: null, outcome: "restored", note: "Removed." };
   }
 
   if (entry.before && !entry.after) {
@@ -180,7 +167,7 @@ export function undoItem(history: Entry[], actionId: string, current: State, kin
     let to: Fields = { ...entry.before };
     const paths = new Set(history.flatMap((past) => past.writes.map((write) => write.path)));
     paths.delete("$");
-    for (const path of paths) to = writePath(to, path, valueOf(path, to[path] ?? null));
+    for (const path of paths) to = writePath(to, path, replayed(path, to[path] ?? null));
     return { to, outcome: "restored", note: "Brought back." };
   }
 
@@ -192,7 +179,7 @@ export function undoItem(history: Entry[], actionId: string, current: State, kin
   let superseded = 0;
   for (const { path } of entry.writes) {
     const now = readPath(current, path);
-    const target = valueOf(path, now);
+    const target = replayed(path, now);
     if (!same(now, target)) {
       to = writePath(to, path, target);
       returned++;

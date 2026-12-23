@@ -2,7 +2,11 @@ import type { AccountView, Action } from "@takeback/core";
 import type { Client } from "./types";
 
 export class ApiError extends Error {
-  constructor(readonly code: string, message: string, readonly status: number) {
+  constructor(
+    readonly code: string,
+    message: string,
+    readonly status: number,
+  ) {
     super(message);
   }
 }

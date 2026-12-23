@@ -14,7 +14,10 @@ export function useClient(): Client {
 
 export function useView(): AccountView {
   const client = useClient();
-  const view = useSyncExternalStore((listener) => client.subscribe(listener), () => client.view());
+  const view = useSyncExternalStore(
+    (listener) => client.subscribe(listener),
+    () => client.view(),
+  );
   if (!view) throw new Error("The view is not loaded yet");
   return view;
 }

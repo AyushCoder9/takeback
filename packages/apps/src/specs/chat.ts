@@ -17,8 +17,7 @@ export const chatSpec = (app: string, label: string): AppSpec => ({
     const action = tool.slice(app.length + 1);
     if (action === "list_channels") return looks("Look at your channels");
     if (action === "read_channel") return looks(`Read ${text(args.channel)}`);
-    if (action === "post")
-      return { summary: `Post in ${text(args.channel)}: "${short(text(args.text))}"`, level: "R3", audience: "team", recovery: "compensate", caution: "The message is deleted, but people may have read it.", targets: [], outbound: { to: [text(args.channel)], content: text(args.text) } };
+    if (action === "post") return { summary: `Post in ${text(args.channel)}: "${short(text(args.text))}"`, level: "R3", audience: "team", recovery: "compensate", caution: "The message is deleted, but people may have read it.", targets: [], outbound: { to: [text(args.channel)], content: text(args.text) } };
     const target = ref(app, "message", args.id);
     const message = await read(target);
     if (!message) throw missing("message with that ID");

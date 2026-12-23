@@ -5,7 +5,11 @@ import { HOST, ORIGIN, Person } from "./helpers";
 
 const verifier = "v".repeat(64);
 const redirect = "https://assistant.test/callback";
-const challenge = async () => btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const challenge = async () =>
+  btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)))))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
 
 /** Goes through the real sign-in: register, hand over from the main site, agree, swap the code. */
 async function connect(person: Person, name = "Claude"): Promise<string> {

@@ -24,10 +24,18 @@ export function Outcomes({ items, when }: { items: ItemReceipt[]; when: "plan" |
         const note = new Set(group.map((item) => item.note)).size === 1 ? group[0]!.note : null;
         return (
           <div key={outcome}>
-            <p className="flex items-center gap-2 font-semibold"><Icon size={22} weight="fill" className={good ? "text-good" : "text-need"} />{words[when]} <span className="num text-soft">{group.length}</span></p>
+            <p className="flex items-center gap-2 font-semibold">
+              <Icon size={22} weight="fill" className={good ? "text-good" : "text-need"} />
+              {words[when]} <span className="num text-soft">{group.length}</span>
+            </p>
             {note && <p className="ml-[30px] text-soft">{note}</p>}
             <ul className="mt-1 ml-[30px] max-h-56 overflow-y-auto">
-              {group.map((item) => <li key={`${item.actionId}-${item.ref.id}`} className="wrap-anywhere">{item.name}{!note && <span className="text-soft"> · {item.note}</span>}</li>)}
+              {group.map((item) => (
+                <li key={`${item.actionId}-${item.ref.id}`} className="wrap-anywhere">
+                  {item.name}
+                  {!note && <span className="text-soft"> · {item.note}</span>}
+                </li>
+              ))}
             </ul>
           </div>
         );
@@ -61,7 +69,10 @@ export function UndoSheet({ ids, onClose }: { ids: string[] | null; onClose: () 
     let current = true;
     setProblem(null);
     setPlan(null);
-    client.plan(ids, together).then((next) => current && setPlan(next), (error: Error) => current && setProblem(error.message));
+    client.plan(ids, together).then(
+      (next) => current && setPlan(next),
+      (error: Error) => current && setProblem(error.message),
+    );
     return () => void (current = false);
     // `key` stands for the list of ids.
   }, [client, key, together, turn]);
@@ -79,25 +90,61 @@ export function UndoSheet({ ids, onClose }: { ids: string[] | null; onClose: () 
     });
   return (
     <Sheet
-      open={!!ids?.length} onClose={onClose}
+      open={!!ids?.length}
+      onClose={onClose}
       title={receipt ? tally(receipt) : `Undo ${plan && plan.actions.length > 1 ? `${plan.actions.length} actions` : "this"}?`}
-      footer={receipt ? <Button kind="main" onClick={onClose}>Close</Button> : plan && <><Button onClick={onClose}>Cancel</Button><Button kind="main" disabled={busy || !useful} onClick={run}>{busy ? "Undoing and checking..." : useful ? "Undo" : "Nothing can be undone"}</Button></>}
+      footer={
+        receipt ? (
+          <Button kind="main" onClick={onClose}>
+            Close
+          </Button>
+        ) : (
+          plan && (
+            <>
+              <Button onClick={onClose}>Cancel</Button>
+              <Button kind="main" disabled={busy || !useful} onClick={run}>
+                {busy ? "Undoing and checking..." : useful ? "Undo" : "Nothing can be undone"}
+              </Button>
+            </>
+          )
+        )
+      }
     >
       {problem && <Trouble message={problem} />}
       {!problem && !plan && !receipt && <Loading what="the plan" />}
       {receipt ? (
-        <div className="grid gap-5" aria-live="polite"><p className="text-soft">Each item was read again from the app after the change.</p><Outcomes items={receipt} when="done" /></div>
-      ) : plan && (
-        <div className="grid gap-6">
-          <Outcomes items={plan.items} when="plan" />
-          {(plan.dependents.length > 0 || together) && (
-            <div className="rounded-2xl bg-sunk p-4">
-              <div className="flex items-center gap-4"><p className="flex-1 font-semibold">{together ? "Including what builds on this" : `${plan.dependents.length} later ${plan.dependents.length === 1 ? "action builds" : "actions build"} on this`}</p><Switch checked={together} onChange={setTogether} label="Also undo what builds on this" /></div>
-              <ul className="mt-2 grid gap-1">{plan.dependents.map((action) => <li key={action.id}>{action.summary} <span className="text-soft">· {action.why}</span></li>)}</ul>
-            </div>
-          )}
-          {plan.cautions.length > 0 && <ul className="grid list-disc gap-1 pl-5 text-soft">{plan.cautions.map((caution) => <li key={caution}>{caution}</li>)}</ul>}
+        <div className="grid gap-5" aria-live="polite">
+          <p className="text-soft">Each item was read again from the app after the change.</p>
+          <Outcomes items={receipt} when="done" />
         </div>
+      ) : (
+        plan && (
+          <div className="grid gap-6">
+            <Outcomes items={plan.items} when="plan" />
+            {(plan.dependents.length > 0 || together) && (
+              <div className="rounded-2xl bg-sunk p-4">
+                <div className="flex items-center gap-4">
+                  <p className="flex-1 font-semibold">{together ? "Including what builds on this" : `${plan.dependents.length} later ${plan.dependents.length === 1 ? "action builds" : "actions build"} on this`}</p>
+                  <Switch checked={together} onChange={setTogether} label="Also undo what builds on this" />
+                </div>
+                <ul className="mt-2 grid gap-1">
+                  {plan.dependents.map((action) => (
+                    <li key={action.id}>
+                      {action.summary} <span className="text-soft">· {action.why}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {plan.cautions.length > 0 && (
+              <ul className="grid list-disc gap-1 pl-5 text-soft">
+                {plan.cautions.map((caution) => (
+                  <li key={caution}>{caution}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )
       )}
     </Sheet>
   );

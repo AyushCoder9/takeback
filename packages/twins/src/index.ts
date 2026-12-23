@@ -17,7 +17,10 @@ type Handler = (args: Fields, world: World) => RunResult;
 /** Small, exact pretend versions of the apps, all in memory. */
 export class World {
   fault: Fault = null;
-  constructor(readonly data: WorldData = { items: {}, applied: {}, next: 1 }, private readonly changed: () => void = () => undefined) {}
+  constructor(
+    readonly data: WorldData = { items: {}, applied: {}, next: 1 },
+    private readonly changed: () => void = () => undefined,
+  ) {}
 
   shelf(app: string, kind: string): Items {
     return (this.data.items[`${app}/${kind}`] ??= {});
@@ -55,7 +58,11 @@ const given = ({ id: _, ...rest }: Fields): Fields => rest;
 const handlers: Record<string, Handler> = {
   calendar_list_events: (args, world) => {
     const words = text(args.query).toLowerCase();
-    return reads(entries(world.shelf("calendar", "event")).filter((event) => (!args.from || text((event as Fields).start) >= text(args.from)) && (!args.to || text((event as Fields).start) < text(args.to)) && JSON.stringify(event).toLowerCase().includes(words)).sort((a, b) => text((a as Fields).start).localeCompare(text((b as Fields).start))));
+    return reads(
+      entries(world.shelf("calendar", "event"))
+        .filter((event) => (!args.from || text((event as Fields).start) >= text(args.from)) && (!args.to || text((event as Fields).start) < text(args.to)) && JSON.stringify(event).toLowerCase().includes(words))
+        .sort((a, b) => text((a as Fields).start).localeCompare(text((b as Fields).start))),
+    );
   },
   calendar_create_event: (args, world) => {
     const ref = at("calendar", "event", world.id("event-"));
@@ -76,7 +83,11 @@ const handlers: Record<string, Handler> = {
 
   mail_search: (args, world) => {
     const words = text(args.query).toLowerCase();
-    return reads(entries(world.shelf("mail", "message")).filter((message) => (message as Fields).folder !== "bin" && JSON.stringify(message).toLowerCase().includes(words)).map(({ id, ...message }) => ({ id, from: (message as Fields).from ?? "", subject: (message as Fields).subject ?? "", labels: (message as Fields).labels ?? [] })));
+    return reads(
+      entries(world.shelf("mail", "message"))
+        .filter((message) => (message as Fields).folder !== "bin" && JSON.stringify(message).toLowerCase().includes(words))
+        .map(({ id, ...message }) => ({ id, from: (message as Fields).from ?? "", subject: (message as Fields).subject ?? "", labels: (message as Fields).labels ?? [] })),
+    );
   },
   mail_read: (args, world) => {
     const message = need(world, at("mail", "message", args.id), "message");
@@ -106,7 +117,12 @@ const handlers: Record<string, Handler> = {
     return wrote(ref);
   },
 
-  files_list: (args, world) => reads(Object.keys(world.shelf("files", "file")).filter((path) => path.startsWith(text(args.folder))).sort()),
+  files_list: (args, world) =>
+    reads(
+      Object.keys(world.shelf("files", "file"))
+        .filter((path) => path.startsWith(text(args.folder)))
+        .sort(),
+    ),
   files_read: (args, world) => {
     const file = need(world, at("files", "file", args.path), "file");
     return reads(text(file.content), [{ source: `the file ${text(args.path)}`, text: text(file.content) }]);
@@ -164,7 +180,11 @@ const handlers: Record<string, Handler> = {
   },
   github_list_files: (args, world) => {
     const prefix = `${branchId(text(args.repo), text(args.branch))}:`;
-    return reads(Object.keys(world.shelf("github", "file")).filter((id) => id.startsWith(prefix)).map((id) => id.slice(prefix.length)));
+    return reads(
+      Object.keys(world.shelf("github", "file"))
+        .filter((id) => id.startsWith(prefix))
+        .map((id) => id.slice(prefix.length)),
+    );
   },
   github_read_file: (args, world) => {
     const file = need(world, at("github", "file", fileId(args)), "file");
@@ -229,7 +249,11 @@ const handlers: Record<string, Handler> = {
     return wrote(ref);
   },
   ...Object.fromEntries(
-    [["capture", "taken"], ["release", "released"], ["refund", "refunded"]].map(([name, status]) => [
+    [
+      ["capture", "taken"],
+      ["release", "released"],
+      ["refund", "refunded"],
+    ].map(([name, status]) => [
       `pay_${name}`,
       ((args, world) => {
         const ref = at("pay", "payment", args.id);

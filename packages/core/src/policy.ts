@@ -31,8 +31,7 @@ export interface Context {
 type RuleOf<K extends Rule["kind"]> = Extract<Rule, { kind: K }>;
 
 const clean = (text: string) => text.trim().toLowerCase();
-const matchesPerson = (who: string, address: string) =>
-  clean(who).startsWith("@") ? clean(address).endsWith(clean(who)) : clean(who) === clean(address);
+const matchesPerson = (who: string, address: string) => (clean(who).startsWith("@") ? clean(address).endsWith(clean(who)) : clean(who) === clean(address));
 const matchesPlace = (place: string, candidate: string) => {
   const [a, b] = [clean(place).replace(/\/+$/, ""), clean(candidate)];
   return a !== "" && (b === a || b.startsWith(`${a}/`));
@@ -67,27 +66,21 @@ export function decide(preview: Preview, context: Context): Decision {
 
   if (preview.level === "R0" && !preview.outbound) return { verdict: "allow", rule: "reads", reason: "This only looks. It changes nothing." };
 
-  if (context.cause)
-    return { verdict: "ask", rule: "attack", reason: `This came from text your AI read in ${context.cause.source}, not from you.`, cause: context.cause };
+  if (context.cause) return { verdict: "ask", rule: "attack", reason: `This came from text your AI read in ${context.cause.source}, not from you.`, cause: context.cause };
 
-  const second = rules("second_person").find(
-    (rule) => rule.about === "everything" || (rule.about === "money" && money) || (rule.about === "outside" && preview.audience === "outside"),
-  );
+  const second = rules("second_person").find((rule) => rule.about === "everything" || (rule.about === "money" && money) || (rule.about === "outside" && preview.audience === "outside"));
   if (second) return { verdict: "ask", rule: "second_person", reason: `${second.name} has to approve this.`, needs: second.who };
   if (rules("ask").some(aboutTool)) return { verdict: "ask", rule: "ask", reason: "You asked to be asked about this." };
-  if (rules("people").some((rule) => rule.then === "ask" && to.some((address) => matchesPerson(rule.who, address))))
-    return { verdict: "ask", rule: "people", reason: "You asked to check messages to this person." };
+  if (rules("people").some((rule) => rule.then === "ask" && to.some((address) => matchesPerson(rule.who, address)))) return { verdict: "ask", rule: "people", reason: "You asked to check messages to this person." };
   if (money) {
     const limit = rules("ask_over").find((rule) => rule.currency === money.currency);
-    if (!limit || money.amount > limit.amount)
-      return { verdict: "ask", rule: "money", reason: limit ? "This is more than the amount you allow without asking." : "This moves money." };
+    if (!limit || money.amount > limit.amount) return { verdict: "ask", rule: "money", reason: limit ? "This is more than the amount you allow without asking." : "This moves money." };
     return { verdict: "allow", rule: "money", reason: "This is within the amount you allow." };
   }
 
   const wait = rules("wait").find((rule) => rule.app === app)?.seconds;
   const hold = wait === undefined ? DEFAULT_WAIT : wait * 1000;
-  if (to.length && to.every((address) => rules("trust").some((rule) => matchesPerson(rule.who, address))))
-    return { verdict: "allow", rule: "trust", reason: "You trust everyone who will see this." };
+  if (to.length && to.every((address) => rules("trust").some((rule) => matchesPerson(rule.who, address)))) return { verdict: "allow", rule: "trust", reason: "You trust everyone who will see this." };
   const noWait: Decision = { verdict: "allow", rule: "wait", reason: "You chose not to wait for this app." };
   if (preview.outbound) {
     const quiet = Math.max(0, ...rules("quiet").map((rule) => quietFor(rule, now)));
@@ -104,11 +97,12 @@ export function decide(preview: Preview, context: Context): Decision {
         : preview.level === "R3"
           ? { verdict: "ask", rule: "hard", reason: "This is hard to undo." }
           : preview.level === "R2" && preview.audience === "team"
-            ? hold ? { verdict: "hold", rule: "team", reason: "Your team will notice this.", wait: hold } : noWait
+            ? hold
+              ? { verdict: "hold", rule: "team", reason: "Your team will notice this.", wait: hold }
+              : noWait
             : { verdict: "allow", rule: "undoable", reason: "This can be undone." };
   const learnable = settings.learn && preview.recovery !== "none" && preview.level !== "R4" && preview.audience !== "outside";
-  if (fallback.verdict !== "allow" && learnable && hasLearned(context.tally))
-    return { verdict: "allow", rule: "learned", reason: `You approved the last ${context.tally!.yes} like this.` };
+  if (fallback.verdict !== "allow" && learnable && hasLearned(context.tally)) return { verdict: "allow", rule: "learned", reason: `You approved the last ${context.tally!.yes} like this.` };
   return fallback;
 }
 
@@ -128,7 +122,11 @@ function strings(value: Json, found: string[] = []): string[] {
  */
 export function findCause(args: Json, read: UntrustedText[], trusted: string): Decision["cause"] | null {
   const known = clean(trusted);
-  const wanted = new Set(strings(args).flatMap((text) => text.match(IDENTIFIERS) ?? []).map((text) => clean(text).replace(/[.,]+$/, "")));
+  const wanted = new Set(
+    strings(args)
+      .flatMap((text) => text.match(IDENTIFIERS) ?? [])
+      .map((text) => clean(text).replace(/[.,]+$/, "")),
+  );
   for (const token of wanted) {
     if (known.includes(token)) continue;
     for (const { source, text } of read) {

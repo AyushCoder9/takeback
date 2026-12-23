@@ -1,7 +1,7 @@
-import { replaceOnce, files, text } from "@takeback/apps";
-import { type Connector, type Ref, Rejected, type State } from "@takeback/core";
-import { type Stats, constants, promises as fs } from "node:fs";
+import { constants, promises as fs, type Stats } from "node:fs";
 import path from "node:path";
+import { files, replaceOnce, text } from "@takeback/apps";
+import { type Connector, type Ref, Rejected, type State } from "@takeback/core";
 
 const BIGGEST = 1_000_000;
 const SKIP = new Set(["node_modules", ".git", ".takeback"]);
@@ -22,12 +22,24 @@ export async function folder(given: string): Promise<Connector> {
       } catch (error) {
         if (!missing(error)) throw error;
         // A link to a file that doesn't exist yet would be created wherever it points.
-        if (await fs.lstat(real).then((stat) => stat.isSymbolicLink(), () => false)) throw new Rejected("That path is a broken link.");
+        if (
+          await fs.lstat(real).then(
+            (stat) => stat.isSymbolicLink(),
+            () => false,
+          )
+        )
+          throw new Rejected("That path is a broken link.");
         real = path.dirname(real);
       }
     }
     if (real !== root && !real.startsWith(root + path.sep)) throw new Rejected("That path is outside the folder.");
-    if (path.relative(root, real).split(path.sep).some((part) => part === ".git" || part === ".takeback")) throw new Rejected("That folder is off limits.");
+    if (
+      path
+        .relative(root, real)
+        .split(path.sep)
+        .some((part) => part === ".git" || part === ".takeback")
+    )
+      throw new Rejected("That folder is off limits.");
     return real;
   }
 

@@ -128,7 +128,10 @@ void main() {
 
 function build(gl: WebGL2RenderingContext, vertex: string, fragment: string): WebGLProgram {
   const program = gl.createProgram();
-  for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]] as const) {
+  for (const [type, source] of [
+    [gl.VERTEX_SHADER, vertex],
+    [gl.FRAGMENT_SHADER, fragment],
+  ] as const) {
     const shader = gl.createShader(type)!;
     gl.shaderSource(shader, source);
     gl.compileShader(shader);
@@ -163,6 +166,8 @@ export class Loom {
   private time = 0;
   private visible = true;
   private dirty = true;
+  private watched = 0;
+  private slow = 0;
   private thread: { path: Point[]; color: readonly number[]; alpha: number } | null = null;
   private pointer = { x: 0, y: 0, strength: 0, wanted: 0 };
   size = 20;
@@ -170,7 +175,10 @@ export class Loom {
   /** Called once per frame before drawing, for scripted movement. */
   onFrame: ((seconds: number) => void) | null = null;
 
-  constructor(private readonly canvas: HTMLCanvasElement, private readonly calm: boolean) {
+  constructor(
+    private readonly canvas: HTMLCanvasElement,
+    private calm: boolean,
+  ) {
     const gl = canvas.getContext("webgl2", { alpha: true, antialias: false, premultipliedAlpha: true, powerPreference: "low-power" });
     if (!gl) throw new Error("WebGL2 is not available");
     this.gl = gl;
@@ -287,12 +295,23 @@ export class Loom {
       if (!this.visible || document.hidden) return;
       const seconds = Math.min(0.05, (now - this.last) / 1000);
       this.last = now;
+      this.watchSpeed(seconds);
       this.onFrame?.(seconds);
       this.advance(seconds);
       if (this.dirty || !this.calm) this.draw();
       this.frame = requestAnimationFrame(step);
     };
     this.frame = requestAnimationFrame(step);
+  }
+
+  /** On a slow device, stop the gentle sway and draw only when something changes. */
+  private watchSpeed(seconds: number) {
+    if (this.calm || this.watched > 30) return;
+    this.slow += seconds > 0.03 ? 1 : 0;
+    if (++this.watched === 30 || this.slow === 8) {
+      this.watched = 31;
+      if (this.slow >= 8) this.calm = true;
+    }
   }
 
   private advance(seconds: number) {

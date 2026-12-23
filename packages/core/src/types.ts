@@ -65,9 +65,7 @@ export interface RunResult {
   untrusted?: UntrustedText[];
 }
 
-export type Change =
-  | { ref: Ref; to: null }
-  | { ref: Ref; to: Fields; from: State };
+export type Change = { ref: Ref; to: null } | { ref: Ref; to: Fields; from: State };
 
 export interface ToolSpec {
   name: string;
@@ -129,18 +127,7 @@ export interface Effect {
   writes: Write[];
 }
 
-export type Status =
-  | "held"
-  | "asking"
-  | "blocked"
-  | "stopped"
-  | "executing"
-  | "unknown"
-  | "done"
-  | "failed"
-  | "undoing"
-  | "undone"
-  | "partly";
+export type Status = "held" | "asking" | "blocked" | "stopped" | "executing" | "unknown" | "done" | "failed" | "undoing" | "undone" | "partly";
 
 export interface Decision {
   verdict: "allow" | "hold" | "ask" | "block";
@@ -156,15 +143,7 @@ export interface Decision {
   needs?: string;
 }
 
-export type Outcome =
-  | "restored"
-  | "copy"
-  | "compensated"
-  | "kept_yours"
-  | "kept_later"
-  | "already"
-  | "impossible"
-  | "unverified";
+export type Outcome = "restored" | "copy" | "compensated" | "kept_yours" | "kept_later" | "already" | "impossible" | "unverified";
 
 export interface ItemReceipt {
   actionId: string;

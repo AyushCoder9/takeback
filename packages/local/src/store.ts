@@ -1,7 +1,7 @@
-import { type Action, type ActionQuery, type Json, type LedgerEvent, type Private, type Store } from "@takeback/core";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import type { Action, ActionQuery, Json, LedgerEvent, Private, Store } from "@takeback/core";
 
 const SCHEMA = `
   PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;
@@ -21,7 +21,10 @@ export class FileStore implements Store {
     this.db.exec(SCHEMA);
   }
   private rows<T>(sql: string, ...values: (string | number)[]): T[] {
-    return this.db.prepare(sql).all(...values).map((row) => JSON.parse((row as { json: string }).json) as T);
+    return this.db
+      .prepare(sql)
+      .all(...values)
+      .map((row) => JSON.parse((row as { json: string }).json) as T);
   }
   private run = (sql: string, ...values: (string | number | null)[]) => void this.db.prepare(sql).run(...values);
 
@@ -40,10 +43,22 @@ export class FileStore implements Store {
   count = () => (this.db.prepare("SELECT COUNT(*) AS n FROM actions").get() as { n: number }).n;
   putPrivate = (id: string, value: Private, expires: number) => this.run("INSERT OR REPLACE INTO privates VALUES (?, ?, ?)", id, expires, JSON.stringify(value));
   getPrivate = (id: string) => this.rows<Private>("SELECT json FROM privates WHERE id = ?", id)[0] ?? null;
-  expire = (now: number) => this.db.prepare("DELETE FROM privates WHERE expires <= ? RETURNING id").all(now).map((row) => (row as { id: string }).id);
+  expire = (now: number) =>
+    this.db
+      .prepare("DELETE FROM privates WHERE expires <= ? RETURNING id")
+      .all(now)
+      .map((row) => (row as { id: string }).id);
   touch = (ref: string, action: string) => this.run("INSERT OR IGNORE INTO touches VALUES (?, ?)", ref, action);
-  touching = (ref: string) => this.db.prepare("SELECT action FROM touches JOIN actions ON actions.id = action WHERE ref = ? ORDER BY seq").all(ref).map((row) => (row as { action: string }).action);
+  touching = (ref: string) =>
+    this.db
+      .prepare("SELECT action FROM touches JOIN actions ON actions.id = action WHERE ref = ? ORDER BY seq")
+      .all(ref)
+      .map((row) => (row as { action: string }).action);
   getKv = <T extends Json>(key: string) => this.rows<T>("SELECT json FROM kv WHERE key = ?", key)[0] ?? null;
   setKv = (key: string, value: Json | null) => (value === null ? this.run("DELETE FROM kv WHERE key = ?", key) : this.run("INSERT OR REPLACE INTO kv VALUES (?, ?)", key, JSON.stringify(value)));
-  keys = (prefix: string) => this.db.prepare("SELECT key FROM kv WHERE substr(key, 1, ?) = ?").all(prefix.length, prefix).map((row) => (row as { key: string }).key);
+  keys = (prefix: string) =>
+    this.db
+      .prepare("SELECT key FROM kv WHERE substr(key, 1, ?) = ?")
+      .all(prefix.length, prefix)
+      .map((row) => (row as { key: string }).key);
 }

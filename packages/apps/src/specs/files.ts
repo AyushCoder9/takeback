@@ -2,7 +2,11 @@ import type { AppSpec, State } from "@takeback/core";
 import { Rejected } from "@takeback/core";
 import { looks, missing, ref, short, text, tools, z } from "../spec";
 
-const path = z.string().min(1).max(1_000).refine((value) => !value.startsWith("/") && !value.split(/[\\/]/).includes(".."), "Use a path inside the folder, without '..'.");
+const path = z
+  .string()
+  .min(1)
+  .max(1_000)
+  .refine((value) => !value.startsWith("/") && !value.split(/[\\/]/).includes(".."), "Use a path inside the folder, without '..'.");
 
 /** Replaces one exact piece of text. It must appear once, or the edit is refused. */
 export function replaceOnce(file: State, find: string, replace: string): string {

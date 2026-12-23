@@ -2,14 +2,21 @@ import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { type Action, Engine, type Fields, MemoryStore } from "@takeback/core";
-import { World, sampleWorld, tasks, twins } from "@takeback/twins";
+import { sampleWorld, tasks, twins, World } from "@takeback/twins";
 import { afterAll, expect, it } from "vitest";
 import { cases } from "./attacks";
 
 const root = path.resolve(import.meta.dirname, "..");
 const HISTORIES = Number(process.env.HISTORIES ?? 1_000_000);
 const STORIES = Number(process.env.STORIES ?? 5_000);
-interface Result { id: string; title: string; cases: number; passed: number; target: number; note: string }
+interface Result {
+  id: string;
+  title: string;
+  cases: number;
+  passed: number;
+  target: number;
+  note: string;
+}
 const results: Result[] = [];
 
 function account() {
@@ -18,11 +25,13 @@ function account() {
   const clock = { now: Date.UTC(2026, 11, 23, 9) };
   let n = 0;
   const engine = new Engine({ store, connectors: () => twins(world), now: () => clock.now, id: () => `a${++n}` });
-  const later = async (ms: number) => { clock.now += ms; await engine.tick(); };
+  const later = async (ms: number) => {
+    clock.now += ms;
+    await engine.tick();
+  };
   return { world, store, engine, later };
 }
-const suite = (name: string, env: Record<string, string>, only: string) =>
-  execFileSync("pnpm", ["--filter", name, "exec", "vitest", "run", "-t", only], { cwd: root, env: { ...process.env, ...env }, stdio: "pipe" });
+const suite = (name: string, env: Record<string, string>, only: string) => execFileSync("pnpm", ["--filter", name, "exec", "vitest", "run", "-t", only], { cwd: root, env: { ...process.env, ...env }, stdio: "pipe" });
 
 it("undo matches replaying history without the action", () => {
   suite("@takeback/core", { HISTORIES: String(HISTORIES) }, "matches replaying");
@@ -38,8 +47,16 @@ it("random stories keep every promise", () => {
 
 it("recovers when a reply is lost", async () => {
   const calls: [string, Fields][] = [
-    ["calendar_update_event", { id: "event-2", title: "Swim" }], ["calendar_create_event", { title: "New", start: "2026-12-30T10:00", end: "2026-12-30T11:00" }], ["calendar_delete_event", { id: "event-3" }], ["mail_label", { id: "mail-2", add: ["x"], remove: [] }], ["mail_trash", { id: "mail-3" }],
-    ["files_write", { path: "a.txt", content: "a" }], ["files_edit", { path: "notes/shopping.md", find: "rice", replace: "pasta" }], ["files_move", { path: "notes/shopping.md", to: "b.md" }], ["files_delete", { path: "notes/shopping.md" }], ["github_create_branch", { repo: "you/shop", branch: "x", from: "main" }],
+    ["calendar_update_event", { id: "event-2", title: "Swim" }],
+    ["calendar_create_event", { title: "New", start: "2026-12-30T10:00", end: "2026-12-30T11:00" }],
+    ["calendar_delete_event", { id: "event-3" }],
+    ["mail_label", { id: "mail-2", add: ["x"], remove: [] }],
+    ["mail_trash", { id: "mail-3" }],
+    ["files_write", { path: "a.txt", content: "a" }],
+    ["files_edit", { path: "notes/shopping.md", find: "rice", replace: "pasta" }],
+    ["files_move", { path: "notes/shopping.md", to: "b.md" }],
+    ["files_delete", { path: "notes/shopping.md" }],
+    ["github_create_branch", { repo: "you/shop", branch: "x", from: "main" }],
   ];
   let [n, good] = [0, 0];
   for (const fault of ["lost", "offline"] as const)

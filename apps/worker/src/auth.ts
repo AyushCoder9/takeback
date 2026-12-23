@@ -1,4 +1,4 @@
-import { type AuthenticationResponseJSON, type RegistrationResponseJSON, generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse } from "@simplewebauthn/server";
+import { type AuthenticationResponseJSON, generateAuthenticationOptions, generateRegistrationOptions, type RegistrationResponseJSON, verifyAuthenticationResponse, verifyRegistrationResponse } from "@simplewebauthn/server";
 import { type Env, ledgerOf } from "./env";
 import { hash, token } from "./seal";
 
@@ -28,7 +28,9 @@ export async function createUser(env: Env, name = "Guest", guest = true): Promis
 
 export async function createSession(env: Env, userId: string): Promise<string> {
   const secret = token();
-  await env.DB.prepare("INSERT INTO sessions VALUES (?, ?, ?)").bind(hash(secret), userId, Date.now() + SESSION).run();
+  await env.DB.prepare("INSERT INTO sessions VALUES (?, ?, ?)")
+    .bind(hash(secret), userId, Date.now() + SESSION)
+    .run();
   return secret;
 }
 export async function userFor(env: Env, secret: string | undefined): Promise<User | null> {
@@ -44,7 +46,9 @@ export const endSession = (env: Env, secret: string) => env.DB.prepare("DELETE F
 /** One-time values that must come back within a few minutes. */
 export async function remember(env: Env, value: string, userId: string | null = null, ms = SOON): Promise<string> {
   const id = token(24);
-  await env.DB.prepare("INSERT INTO challenges VALUES (?, ?, ?, ?)").bind(hash(id), value, userId, Date.now() + ms).run();
+  await env.DB.prepare("INSERT INTO challenges VALUES (?, ?, ?, ?)")
+    .bind(hash(id), value, userId, Date.now() + ms)
+    .run();
   return id;
 }
 export async function recall(env: Env, id: string): Promise<{ value: string; user_id: string | null }> {
@@ -58,8 +62,13 @@ export async function recall(env: Env, id: string): Promise<{ value: string; use
 export async function startPasskey(env: Env, user: User, name: string) {
   const { results } = await env.DB.prepare("SELECT id FROM passkeys WHERE user_id = ?").bind(user.id).all<{ id: string }>();
   const options = await generateRegistrationOptions({
-    rpName: "Takeback", rpID: site(env).rpID, userName: name, userID: new TextEncoder().encode(user.id), attestationType: "none",
-    excludeCredentials: results.map(({ id }) => ({ id })), authenticatorSelection: { residentKey: "required", userVerification: "preferred" },
+    rpName: "Takeback",
+    rpID: site(env).rpID,
+    userName: name,
+    userID: new TextEncoder().encode(user.id),
+    attestationType: "none",
+    excludeCredentials: results.map(({ id }) => ({ id })),
+    authenticatorSelection: { residentKey: "required", userVerification: "preferred" },
   });
   return { ticket: await remember(env, options.challenge, user.id), options };
 }
@@ -72,10 +81,7 @@ export async function finishPasskey(env: Env, user: User, name: string, ticket: 
   const { verified, registrationInfo } = await verifyRegistrationResponse({ response, expectedChallenge: value, expectedOrigin: origin, expectedRPID: rpID, requireUserVerification: false });
   if (!verified || !registrationInfo) throw new AuthError("That passkey could not be confirmed.");
   const { id, publicKey, counter, transports } = registrationInfo.credential;
-  await env.DB.batch([
-    env.DB.prepare("INSERT INTO passkeys VALUES (?, ?, ?, ?, ?, ?)").bind(id, user.id, toText(publicKey), counter, JSON.stringify(transports ?? []), Date.now()),
-    env.DB.prepare("UPDATE users SET guest = 0, name = ? WHERE id = ?").bind(name, user.id),
-  ]);
+  await env.DB.batch([env.DB.prepare("INSERT INTO passkeys VALUES (?, ?, ?, ?, ?, ?)").bind(id, user.id, toText(publicKey), counter, JSON.stringify(transports ?? []), Date.now()), env.DB.prepare("UPDATE users SET guest = 0, name = ? WHERE id = ?").bind(name, user.id)]);
   const existing = await env.DB.prepare("SELECT 1 FROM recovery_codes WHERE user_id = ?").bind(user.id).first();
   return existing ? null : newRecoveryCode(env, user.id);
 }
@@ -102,7 +108,11 @@ export async function finishSignIn(env: Env, ticket: string, response: Authentic
   if (!key) throw new AuthError("This passkey doesn't belong to an account here.");
   const { rpID, origin } = site(env);
   const { verified, authenticationInfo } = await verifyAuthenticationResponse({
-    response, expectedChallenge: value, expectedOrigin: origin, expectedRPID: rpID, requireUserVerification: false,
+    response,
+    expectedChallenge: value,
+    expectedOrigin: origin,
+    expectedRPID: rpID,
+    requireUserVerification: false,
     credential: { id: key.id, publicKey: toBytes(key.public_key), counter: key.counter },
   });
   if (!verified) throw new AuthError("That passkey could not be confirmed.");
@@ -120,7 +130,11 @@ const SITES = {
 const keysFor = (env: Env, provider: Provider) => (provider === "github" ? [env.GITHUB_ID, env.GITHUB_SECRET] : [env.GOOGLE_ID, env.GOOGLE_SECRET]);
 export const providers = (env: Env) => (["google", "github"] as const).filter((provider) => keysFor(env, provider).every(Boolean));
 const returnTo = (env: Env, provider: Provider) => `${env.PUBLIC_ORIGIN}/api/auth/${provider}/callback`;
-const s256 = async (text: string) => toText(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const s256 = async (text: string) =>
+  toText(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
 
 export async function startProvider(env: Env, provider: Provider, user: User | null) {
   const verifier = token(32);
@@ -135,7 +149,11 @@ export async function finishProvider(env: Env, provider: Provider, code: string,
   const [startedWith, verifier] = value.split(":");
   if (startedWith !== provider) throw new AuthError("That sign-in didn't match. Try again.");
   const [id, secret] = keysFor(env, provider);
-  const reply = await fetch(SITES[provider].token, { method: "POST", headers: { accept: "application/json", "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ client_id: id!, client_secret: secret!, code, redirect_uri: returnTo(env, provider), grant_type: "authorization_code", code_verifier: verifier! }) });
+  const reply = await fetch(SITES[provider].token, {
+    method: "POST",
+    headers: { accept: "application/json", "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ client_id: id!, client_secret: secret!, code, redirect_uri: returnTo(env, provider), grant_type: "authorization_code", code_verifier: verifier! }),
+  });
   const { access_token } = (await reply.json()) as { access_token?: string };
   if (!access_token) throw new AuthError("The sign-in was not completed. Try again.");
   const who = (await (await fetch(provider === "github" ? "https://api.github.com/user" : "https://openidconnect.googleapis.com/v1/userinfo", { headers: { authorization: `Bearer ${access_token}`, "user-agent": "takeback" } })).json()) as { id?: number; sub?: string; login?: string; name?: string };

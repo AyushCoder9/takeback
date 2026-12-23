@@ -34,7 +34,9 @@ export function Sheet({ open, onClose, title, children, footer }: { open: boolea
         <Dialog.Popup className="sheet fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] flex-col rounded-t-3xl bg-sheet shadow-[0_-8px_40px_rgb(8_28_25/0.25)] md:inset-y-0 md:right-0 md:left-auto md:max-h-none md:w-[min(34rem,92vw)] md:rounded-l-3xl md:rounded-tr-none">
           <header className="flex items-start gap-4 px-5 pt-5 pb-3 md:px-7 md:pt-7">
             <Dialog.Title className="flex-1 text-2xl font-bold wrap-anywhere">{title}</Dialog.Title>
-            <Dialog.Close aria-label="Close" className="press grid size-11 shrink-0 place-items-center rounded-xl hover:bg-sunk"><X size={22} weight="bold" /></Dialog.Close>
+            <Dialog.Close aria-label="Close" className="press grid size-11 shrink-0 place-items-center rounded-xl hover:bg-sunk">
+              <X size={22} weight="bold" />
+            </Dialog.Close>
           </header>
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-6 md:px-7">{children}</div>
           {footer && <footer className="flex flex-wrap gap-3 border-t border-line px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:px-7">{footer}</footer>}
@@ -45,7 +47,17 @@ export function Sheet({ open, onClose, title, children, footer }: { open: boolea
 }
 
 export const WORDS: Record<Status, string> = {
-  held: "Held", asking: "Needs you", blocked: "Stopped by your limits", stopped: "Stopped", executing: "Running", unknown: "Checking", done: "Done", failed: "Didn't happen", undoing: "Undoing", undone: "Undone", partly: "Partly undone",
+  held: "Held",
+  asking: "Needs you",
+  blocked: "Stopped by your limits",
+  stopped: "Stopped",
+  executing: "Running",
+  unknown: "Checking",
+  done: "Done",
+  failed: "Didn't happen",
+  undoing: "Undoing",
+  undone: "Undone",
+  partly: "Partly undone",
 };
 
 /** One stitch per action. Shape carries the state, wool carries the app. */
@@ -55,11 +67,24 @@ export function StitchMark({ status, app, size = 28 }: { status: Status; app: st
   const shape = {
     knit: <path d={legs} stroke={wool} strokeWidth="6" />,
     open: <path d="M8 21 C2 12 4 3 12 3 C20 3 22 12 16 21" stroke={wool} strokeWidth="4.5" />,
-    knot: <><path d="M4 6 L20 18 M20 6 L4 18" stroke={wool} strokeWidth="5" /></>,
-    mend: <><path d={legs} stroke="var(--color-line)" strokeWidth="6" /><path d={legs} stroke={wool} strokeWidth="2.5" strokeDasharray="3 4.5" /></>,
+    knot: (
+      <>
+        <path d="M4 6 L20 18 M20 6 L4 18" stroke={wool} strokeWidth="5" />
+      </>
+    ),
+    mend: (
+      <>
+        <path d={legs} stroke="var(--color-line)" strokeWidth="6" />
+        <path d={legs} stroke={wool} strokeWidth="2.5" strokeDasharray="3 4.5" />
+      </>
+    ),
   };
   const kind = status === "held" || status === "asking" ? "open" : status === "undone" || status === "partly" ? "mend" : status === "blocked" || status === "stopped" || status === "failed" ? "knot" : "knit";
-  return <svg viewBox="0 0 24 24" width={size} height={size} fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">{shape[kind]}</svg>;
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
+      {shape[kind]}
+    </svg>
+  );
 }
 
 export function ago(at: number, now = Date.now()): string {
@@ -80,7 +105,9 @@ export function ActionRow({ action, onOpen, children, now }: { action: Action; o
       <StitchMark status={action.status} app={action.app} />
       <button type="button" onClick={() => onOpen(action.id)} className="min-w-0 flex-1 rounded-lg py-2 text-left hover:underline">
         <span className={cx("block truncate font-semibold", (action.status === "undone" || action.status === "stopped") && "text-soft line-through decoration-1")}>{action.summary}</span>
-        <span className="block truncate text-[0.95rem] text-soft">{WORDS[action.status]} · {appName(action.app)} · {action.agent} · <time>{ago(action.at, now)}</time></span>
+        <span className="block truncate text-[0.95rem] text-soft">
+          {WORDS[action.status]} · {appName(action.app)} · {action.agent} · <time>{ago(action.at, now)}</time>
+        </span>
       </button>
       {children}
     </div>
@@ -98,15 +125,29 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
 export const Section = ({ title, hint, action, children }: { title: string; hint?: ReactNode; action?: ReactNode; children: ReactNode }) => (
   <section className="grid gap-4">
     <div className="flex flex-wrap items-end justify-between gap-3">
-      <div className="max-w-prose"><h2 className="text-2xl font-bold">{title}</h2>{hint && <p className="mt-1 text-soft">{hint}</p>}</div>
+      <div className="max-w-prose">
+        <h2 className="text-2xl font-bold">{title}</h2>
+        {hint && <p className="mt-1 text-soft">{hint}</p>}
+      </div>
       {action}
     </div>
     {children}
   </section>
 );
-export const Loading = ({ what }: { what: string }) => <p role="status" className="py-8 text-soft">Loading {what}...</p>;
+export const Loading = ({ what }: { what: string }) => (
+  <p role="status" className="py-8 text-soft">
+    Loading {what}...
+  </p>
+);
 export const Trouble = ({ message, retry }: { message: string; retry?: () => void }) => (
-  <div role="alert" className="flex flex-wrap items-center gap-3 rounded-2xl bg-need-soft px-4 py-3"><p className="flex-1">{message}</p>{retry && <Button small onClick={retry}>Try again</Button>}</div>
+  <div role="alert" className="flex flex-wrap items-center gap-3 rounded-2xl bg-need-soft px-4 py-3">
+    <p className="flex-1">{message}</p>
+    {retry && (
+      <Button small onClick={retry}>
+        Try again
+      </Button>
+    )}
+  </div>
 );
 
 export function plain(value: Json | undefined): string {

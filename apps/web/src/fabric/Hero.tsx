@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { chart } from "./chart";
 import { calm } from "./History";
 import { Loom, type Point } from "./loom";
-import { type Rgb, type Wool, WOOL, yarn } from "./yarn";
+import { type Rgb, WOOL, type Wool, yarn } from "./yarn";
 
 /** Sample actions. Each motif on the fabric is one of these, chosen by its wool. */
 const STORIES: Partial<Record<Wool, { did: string; thing: string; now: string; before: string }>> = {
@@ -201,18 +201,40 @@ export function HeroFabric() {
       <canvas ref={canvas} aria-hidden hidden={plainView} className="absolute inset-0 size-full cursor-grab touch-pan-y active:cursor-grabbing" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={() => loom.current?.press(null)} />
       {plainView && <PlainFabric />}
       <div className="absolute bottom-6 left-4 w-[min(21rem,calc(100%-2rem))] rounded-2xl bg-sheet p-4 text-ink shadow-[0_18px_50px_rgb(8_28_25/0.35)] md:bottom-12 md:-left-10 md:p-5" aria-live="polite">
-        <p className="flex items-center gap-2 text-soft"><span className="size-3 rounded-full" style={{ background: WOOL[wool] }} />{undone ? "Taken back, and checked" : "Your AI just did this"}</p>
+        <p className="flex items-center gap-2 text-soft">
+          <span className="size-3 rounded-full" style={{ background: WOOL[wool] }} />
+          {undone ? "Taken back, and checked" : "Your AI just did this"}
+        </p>
         <p className="font-display text-xl font-bold">{story.did}</p>
         <div className="mt-3 flex items-center gap-3 rounded-xl bg-sunk px-3 py-2">
           <span className="min-w-0 flex-1 truncate font-semibold">{story.thing}</span>
           <span className="relative h-6 min-w-28 overflow-hidden text-right">
             <AnimatePresence mode="popLayout" initial={false}>
-              <motion.span key={undone ? "before" : "now"} className="num absolute right-0 whitespace-nowrap" initial={{ transform: "translateY(110%)", opacity: 0 }} animate={{ transform: "translateY(0%)", opacity: 1 }} exit={{ transform: "translateY(-110%)", opacity: 0 }} transition={{ type: "spring", duration: 0.45, bounce: 0.15 }}>{undone ? story.before : story.now}</motion.span>
+              <motion.span
+                key={undone ? "before" : "now"}
+                className="num absolute right-0 whitespace-nowrap"
+                initial={{ transform: "translateY(110%)", opacity: 0 }}
+                animate={{ transform: "translateY(0%)", opacity: 1 }}
+                exit={{ transform: "translateY(-110%)", opacity: 0 }}
+                transition={{ type: "spring", duration: 0.45, bounce: 0.15 }}
+              >
+                {undone ? story.before : story.now}
+              </motion.span>
             </AnimatePresence>
           </span>
         </div>
         <button type="button" onClick={pullIt} disabled={undone} className="press mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-rose-ink font-semibold text-white hover:bg-[#8f1a3d] disabled:bg-good disabled:text-sheet">
-          {undone ? <><CheckCircle size={20} weight="fill" />Back as it was</> : <><ArrowUUpLeft size={20} weight="bold" />Take it back</>}
+          {undone ? (
+            <>
+              <CheckCircle size={20} weight="fill" />
+              Back as it was
+            </>
+          ) : (
+            <>
+              <ArrowUUpLeft size={20} weight="bold" />
+              Take it back
+            </>
+          )}
         </button>
       </div>
     </>
@@ -225,7 +247,9 @@ function PlainFabric() {
   return (
     <svg aria-hidden className="absolute inset-0 size-full" preserveAspectRatio="xMinYMin slice" viewBox="0 0 900 700" fill="none" strokeLinecap="round" strokeWidth="7">
       <rect width="900" height="700" fill="#b9c8ce" />
-      {chart(50, 47).map(({ col, row, wool }) => <path key={`${col},${row}`} d={`M${col * size + 3} ${row * size * 0.82} l6 14 l6 -14`} stroke={WOOL[wool]} />)}
+      {chart(50, 47).map(({ col, row, wool }) => (
+        <path key={`${col},${row}`} d={`M${col * size + 3} ${row * size * 0.82} l6 14 l6 -14`} stroke={WOOL[wool]} />
+      ))}
     </svg>
   );
 }

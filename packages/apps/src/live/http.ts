@@ -1,4 +1,4 @@
-import { type Fields, type Json, Rejected, type Snapshot, type Verdict, canonical } from "@takeback/core";
+import { canonical, type Fields, type Json, Rejected, type Snapshot, type Verdict } from "@takeback/core";
 
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 

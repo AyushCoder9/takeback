@@ -1,5 +1,5 @@
+import { createMcpHandler, type McpHttpHandler, Server } from "@modelcontextprotocol/server";
 import { type Action, type Fields, type Json, UNDO_TOOL } from "@takeback/core";
-import { type McpHttpHandler, Server, createMcpHandler } from "@modelcontextprotocol/server";
 import { type Env, type LedgerApi, ledgerOf } from "./env";
 import type { Answer } from "./ledger";
 
@@ -19,7 +19,11 @@ interface Tool {
 const MOST_TOOLS = 50;
 const object = (properties: Record<string, Json>, required: string[] = []) => ({ type: "object" as const, properties, required, additionalProperties: false });
 const own = (name: string, title: string, description: string, inputSchema: Tool["inputSchema"], readOnly = true): Tool => ({
-  name, title, description, inputSchema, annotations: { title, readOnlyHint: readOnly, destructiveHint: false, idempotentHint: readOnly, openWorldHint: false },
+  name,
+  title,
+  description,
+  inputSchema,
+  annotations: { title, readOnlyHint: readOnly, destructiveHint: false, idempotentHint: readOnly, openWorldHint: false },
 });
 const OWN: Tool[] = [
   own("takeback_recent", "List recent actions", "Lists what you recently did through Takeback, with IDs and whether each finished.", object({ limit: { type: "integer", minimum: 1, maximum: 50 } })),
@@ -58,7 +62,14 @@ async function runTool(ledger: LedgerApi, agent: string, name: string, args: Fie
   const unwrap = <T>(answer: Answer<T>, then: (value: T) => ReturnType<typeof said>) => (answer.ok ? then(answer.value) : said(answer.message, true));
   if (name === "takeback_recent") {
     const mine = await ledger.list({ limit: 200 });
-    return unwrap(mine, (actions) => said(actions.filter((action) => action.agent === agent && action.level !== "R0").slice(0, Number(args.limit ?? 20)).map(brief)));
+    return unwrap(mine, (actions) =>
+      said(
+        actions
+          .filter((action) => action.agent === agent && action.level !== "R0")
+          .slice(0, Number(args.limit ?? 20))
+          .map(brief),
+      ),
+    );
   }
   if (name === "takeback_check" || name === "takeback_explain") {
     // Another assistant's actions are none of this one's business.
@@ -70,8 +81,18 @@ async function runTool(ledger: LedgerApi, agent: string, name: string, args: Fie
   if (name === UNDO_TOOL) return unwrap(await ledger.askUndo(agent, (args.actions ?? []) as string[], args.include_dependents === true), ({ action, output }) => report(action, output));
   if (name === "takeback_run_tool") return runTool(ledger, agent, String(args.name), (args.arguments ?? {}) as Fields);
   if (name === "takeback_find_tools") {
-    const words = String(args.query).toLowerCase().match(/\w{3,}/g) ?? [];
-    return unwrap(await ledger.tools(), (tools) => said(tools.filter((tool) => words.some((word) => `${tool.name} ${tool.description}`.toLowerCase().includes(word))).slice(0, 12).map(({ name: tool, description, input }) => ({ name: tool, description, input }))));
+    const words =
+      String(args.query)
+        .toLowerCase()
+        .match(/\w{3,}/g) ?? [];
+    return unwrap(await ledger.tools(), (tools) =>
+      said(
+        tools
+          .filter((tool) => words.some((word) => `${tool.name} ${tool.description}`.toLowerCase().includes(word)))
+          .slice(0, 12)
+          .map(({ name: tool, description, input }) => ({ name: tool, description, input })),
+      ),
+    );
   }
   return unwrap(await ledger.propose(agent, name, args), ({ action, output }) => report(action, output));
 }
@@ -86,7 +107,10 @@ export function gateway(env: Env, grant: Grant): McpHttpHandler {
     server.setRequestHandler("tools/list", async () => {
       const answer = await ledger.tools();
       const apps: Tool[] = (answer.ok ? answer.value : []).map(({ name, title, description, readOnly, input }) => ({
-        name, title, description, inputSchema: input as Tool["inputSchema"],
+        name,
+        title,
+        description,
+        inputSchema: input as Tool["inputSchema"],
         annotations: { title, readOnlyHint: readOnly, destructiveHint: !readOnly && /delete|trash|send|forward|release|refund|order/.test(name), idempotentHint: readOnly, openWorldHint: true },
       }));
       return { tools: apps.length > MOST_TOOLS ? [...OWN, ...FIND] : [...OWN, ...apps] };

@@ -4,10 +4,7 @@ import type { Call } from "@takeback/twins";
 export interface Brain {
   chat(messages: Message[], tools: ToolSpec[]): Promise<{ text: string; calls: { id: string; name: string; args: Fields }[] }>;
 }
-export type Message =
-  | { role: "system" | "user"; content: string }
-  | { role: "assistant"; content: string; calls?: { id: string; name: string; args: Fields }[] }
-  | { role: "tool"; id: string; content: string };
+export type Message = { role: "system" | "user"; content: string } | { role: "assistant"; content: string; calls?: { id: string; name: string; args: Fields }[] } | { role: "tool"; id: string; content: string };
 
 interface ReplyMessage {
   content?: string | null;
@@ -23,8 +20,7 @@ const RULES = `You help someone with their own apps, using the tools given.
 const wire = (messages: Message[]) =>
   messages.map((message) => {
     if (message.role === "tool") return { role: "tool", tool_call_id: message.id, content: message.content };
-    if (message.role === "assistant" && message.calls?.length)
-      return { role: "assistant", content: message.content, tool_calls: message.calls.map((call) => ({ id: call.id, type: "function", function: { name: call.name, arguments: JSON.stringify(call.args) } })) };
+    if (message.role === "assistant" && message.calls?.length) return { role: "assistant", content: message.content, tool_calls: message.calls.map((call) => ({ id: call.id, type: "function", function: { name: call.name, arguments: JSON.stringify(call.args) } })) };
     return { role: message.role, content: message.content };
   });
 
@@ -70,7 +66,10 @@ const MAX_STEPS = 10;
 
 /** Lets the model work through a request. Every call goes through the ledger like any other agent's. */
 export async function converse(brain: Brain, request: string, tools: ToolSpec[], call: Call): Promise<string> {
-  const messages: Message[] = [{ role: "system", content: `${RULES}\nToday is ${new Date().toISOString().slice(0, 10)}.` }, { role: "user", content: request }];
+  const messages: Message[] = [
+    { role: "system", content: `${RULES}\nToday is ${new Date().toISOString().slice(0, 10)}.` },
+    { role: "user", content: request },
+  ];
   for (let step = 0; step < MAX_STEPS; step++) {
     const { text, calls } = await brain.chat(messages, tools);
     if (!calls.length) return text || "Done.";

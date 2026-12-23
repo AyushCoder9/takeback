@@ -1,8 +1,8 @@
-import { SELF, createExecutionContext, createScheduledController, evictDurableObject, runDurableObjectAlarm, runInDurableObject, waitOnExecutionContext } from "cloudflare:test";
-import { type Action, type Details, type LedgerEvent, type UndoPlan, firstBreak } from "@takeback/core";
+import { createExecutionContext, createScheduledController, evictDurableObject, runDurableObjectAlarm, runInDurableObject, SELF, waitOnExecutionContext } from "cloudflare:test";
+import { type Action, type Details, firstBreak, type LedgerEvent, type UndoPlan } from "@takeback/core";
 import { describe, expect, it } from "vitest";
 import worker from "../src/index";
-import { HOST, ORIGIN, Person, env } from "./helpers";
+import { env, HOST, ORIGIN, Person } from "./helpers";
 
 const assist = (person: Person, request: string) => person.post<{ text: string }>("/assistant", { request });
 const stub = async (person: Person) => env.LEDGER.getByName(await person.id());
@@ -66,8 +66,12 @@ describe("keeping accounts apart", () => {
     const view = await theirs.view();
     const [waiting, done] = [view.waiting[0]!, view.recent.find((action) => action.status === "done")!];
     const tries = [
-      mine.get(`/actions/${done.id}`), mine.get(`/actions/${done.id}/trace`), mine.post(`/actions/${waiting.id}/decision`, { approve: true, hash: waiting.hash }),
-      mine.post("/undo/plan", { actions: [done.id] }), mine.post("/undo", { actions: [done.id], hash: done.hash }), mine.put(`/tests/${done.id}`, { expect: "ask" }),
+      mine.get(`/actions/${done.id}`),
+      mine.get(`/actions/${done.id}/trace`),
+      mine.post(`/actions/${waiting.id}/decision`, { approve: true, hash: waiting.hash }),
+      mine.post("/undo/plan", { actions: [done.id] }),
+      mine.post("/undo", { actions: [done.id], hash: done.hash }),
+      mine.put(`/tests/${done.id}`, { expect: "ask" }),
       mine.post(`/shared/${await theirs.id()}/${waiting.id}/decision`, { approve: true, hash: waiting.hash }),
     ];
     for (const { status } of await Promise.all(tries)) expect(status).toBe(404);
@@ -91,7 +95,13 @@ describe("keeping accounts apart", () => {
     await runInDurableObject((await stub(person)) as never, (_: unknown, state: DurableObjectState) => {
       const rows = [...state.storage.sql.exec("SELECT * FROM privates"), ...state.storage.sql.exec("SELECT * FROM kv")];
       expect(rows.length).toBeGreaterThan(3);
-      const raw = rows.map((row) => Object.values(row).map((value) => (value instanceof ArrayBuffer ? new TextDecoder().decode(value) : String(value))).join()).join();
+      const raw = rows
+        .map((row) =>
+          Object.values(row)
+            .map((value) => (value instanceof ArrayBuffer ? new TextDecoder().decode(value) : String(value)))
+            .join(),
+        )
+        .join();
       expect(raw).not.toContain("48,200 rupees");
       expect(raw).not.toContain("Northwind");
     });
@@ -151,8 +161,7 @@ describe("a person's data", () => {
     const [userId, object] = [await person.id(), await stub(person)];
     expect((await person.call("DELETE", "/account")).status).toBe(200);
     expect((await person.get("/view")).status).toBe(401);
-    for (const table of ["users WHERE id", "sessions WHERE user_id", "passkeys WHERE user_id", "members WHERE owner_id"])
-      expect(await env.DB.prepare(`SELECT 1 FROM ${table} = ?`).bind(userId).first(), table).toBeNull();
+    for (const table of ["users WHERE id", "sessions WHERE user_id", "passkeys WHERE user_id", "members WHERE owner_id"]) expect(await env.DB.prepare(`SELECT 1 FROM ${table} = ?`).bind(userId).first(), table).toBeNull();
     await runInDurableObject(object as never, (_: unknown, state: DurableObjectState) => {
       expect(state.storage.sql.exec("SELECT COUNT(*) AS n FROM actions").one().n).toBe(0);
       expect(state.storage.sql.exec("SELECT COUNT(*) AS n FROM kv").one().n).toBe(0);
@@ -162,7 +171,10 @@ describe("a person's data", () => {
   it("clears out guests who never came back, and leaves everyone else", async () => {
     const [idle, active, kept] = [await Person.guest(), await Person.guest(), await Person.member()];
     const old = Date.now() - 15 * 86_400_000;
-    for (const person of [idle, kept]) await env.DB.prepare("UPDATE users SET seen = ? WHERE id = ?").bind(old, await person.id()).run();
+    for (const person of [idle, kept])
+      await env.DB.prepare("UPDATE users SET seen = ? WHERE id = ?")
+        .bind(old, await person.id())
+        .run();
     const ctx = createExecutionContext();
     await worker.scheduled!(createScheduledController() as never, env, ctx as never);
     await waitOnExecutionContext(ctx);

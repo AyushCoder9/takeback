@@ -1,12 +1,9 @@
-import { githubLive, githubWho, paypalSandbox, paypalWho, slackLive, slackWho } from "@takeback/apps/live";
-import {
-  type AccountView, type Action, type ActionQuery, type Connector, type Details, Engine, type Fields, type Json, Refused, Rejected, type Rule, type SavedTest, type Settings,
-  UNDO_TOOL, answer, defaultSettings, detailsOf, firstBreak, replay, savedChat, savedTests, toTest, toTrace, viewOf,
-} from "@takeback/core";
-import { World, type WorldData, findTask, sampleWorld, twins } from "@takeback/twins";
 import { DurableObject } from "cloudflare:workers";
-import { PROVIDERS, converse, ownKey, workersAi } from "./assistant";
-import { type Env, count } from "./env";
+import { githubLive, githubWho, paypalSandbox, paypalWho, slackLive, slackWho } from "@takeback/apps/live";
+import { type AccountView, type Action, type ActionQuery, answer, type Connector, type Details, defaultSettings, detailsOf, Engine, type Fields, firstBreak, type Json, Refused, Rejected, type Rule, replay, type SavedTest, type Settings, savedChat, savedTests, toTest, toTrace, UNDO_TOOL, viewOf } from "@takeback/core";
+import { findTask, sampleWorld, twins, World, type WorldData } from "@takeback/twins";
+import { converse, ownKey, PROVIDERS, workersAi } from "./assistant";
+import { count, type Env } from "./env";
 import { sendPush } from "./push";
 import { masterKey, newKey, open, seal } from "./seal";
 import { SqlStore } from "./store";
@@ -157,13 +154,17 @@ export class Ledger extends DurableObject<Env> {
     const replaced = new Set(this.live.map((connector) => STANDS_IN[connector.app]));
     return [
       ...this.live.map((connector) => ({ connector, mode: "real" as const, who: this.connection(connector.app)?.who ?? "" })),
-      ...twins(this.practice()).filter((connector) => !replaced.has(connector.app)).map((connector) => ({ connector, mode: "practice" as const })),
+      ...twins(this.practice())
+        .filter((connector) => !replaced.has(connector.app))
+        .map((connector) => ({ connector, mode: "practice" as const })),
     ];
   }
 
   private connectors(): Connector[] {
     const off = this.off();
-    return this.allApps().map((entry) => entry.connector).filter((connector) => !off.includes(connector.app));
+    return this.allApps()
+      .map((entry) => entry.connector)
+      .filter((connector) => !off.includes(connector.app));
   }
   private off = () => (this.store.getKv<Json>("off") as string[] | null) ?? [];
 
@@ -232,7 +233,7 @@ export class Ledger extends DurableObject<Env> {
   private checkLog(): boolean {
     const last = this.store.lastEvent()?.seq ?? 0;
     // ponytail: checks the whole log when it grew by 200 or on first load. Check from a saved point if logs pass 100k events.
-    if (!this.intact || !this.intact.ok || last - this.intact.seq > 200) this.intact = { seq: last, ok: firstBreak(this.store.events()) === null };
+    if (!this.intact?.ok || last - this.intact.seq > 200) this.intact = { seq: last, ok: firstBreak(this.store.events()) === null };
     return this.intact.ok;
   }
 
@@ -248,7 +249,13 @@ export class Ledger extends DurableObject<Env> {
   }
 
   details(id: string): Promise<Answer<Details>> {
-    return this.answer(() => detailsOf(id, this.store, this.allApps().map((entry) => entry.connector)));
+    return this.answer(() =>
+      detailsOf(
+        id,
+        this.store,
+        this.allApps().map((entry) => entry.connector),
+      ),
+    );
   }
 
   ask(question: string, offset: number): Promise<Answer<ReturnType<typeof answer>>> {
@@ -362,7 +369,13 @@ export class Ledger extends DurableObject<Env> {
 
   private async work(request: string, call: Parameters<typeof converse>[3]): Promise<string> {
     const connectors = this.connectors();
-    const task = findTask(request, this.allApps().filter((entry) => entry.mode === "practice").map((entry) => entry.connector.app).filter((app) => connectors.some((connector) => connector.app === app)));
+    const task = findTask(
+      request,
+      this.allApps()
+        .filter((entry) => entry.mode === "practice")
+        .map((entry) => entry.connector.app)
+        .filter((app) => connectors.some((connector) => connector.app === app)),
+    );
     const own = this.store.getKv<Json>("model") as unknown as { provider: string; key: string } | null;
     if (!own && task) return task.run(call);
     const canned = "I can only do the listed jobs right now. Pick one, or add your own model key in Settings.";
@@ -376,7 +389,12 @@ export class Ledger extends DurableObject<Env> {
     }
     const brain = own ? ownKey(own.provider, own.key) : workersAi(this.env.AI!);
     try {
-      return await converse(brain, request, connectors.flatMap((connector) => [...connector.tools]), call);
+      return await converse(
+        brain,
+        request,
+        connectors.flatMap((connector) => [...connector.tools]),
+        call,
+      );
     } catch (error) {
       console.error("assistant", error instanceof Error ? error.message : error);
       return error instanceof Error && error.message.includes("key") ? error.message : `The assistant isn't available right now. ${task ? "" : canned}`.trim();
@@ -406,8 +424,16 @@ export class Ledger extends DurableObject<Env> {
   }
   replay(run: string, rules: Rule[]): Promise<Answer<{ id: string; summary: string; was: string; now: string; reason: string; changed: boolean }[]>> {
     return this.answer(() =>
-      replay(this.store.list({ run, limit: 500 }).map((action) => ({ action, saved: this.store.getPrivate(action.id) })), { ...defaultSettings(), learn: false, rules }).map(({ action, was, now, changed }) => ({
-        id: action.id, summary: action.summary, was: was.verdict, now: now.verdict, reason: now.reason, changed,
+      replay(
+        this.store.list({ run, limit: 500 }).map((action) => ({ action, saved: this.store.getPrivate(action.id) })),
+        { ...defaultSettings(), learn: false, rules },
+      ).map(({ action, was, now, changed }) => ({
+        id: action.id,
+        summary: action.summary,
+        was: was.verdict,
+        now: now.verdict,
+        reason: now.reason,
+        changed,
       })),
     );
   }
@@ -424,10 +450,15 @@ export class Ledger extends DurableObject<Env> {
   exportAll(): Promise<Answer<Json>> {
     return this.answer(() => {
       const actions = this.store.list({ limit: 100_000 });
-      return JSON.parse(JSON.stringify({
-        exported: new Date().toISOString(), settings: this.engine.settings(), actions: actions.map((action) => ({ ...action, details: this.store.getPrivate(action.id) })),
-        events: this.store.events(), chat: this.store.getKv<Json>("chat") ?? [],
-      })) as Json;
+      return JSON.parse(
+        JSON.stringify({
+          exported: new Date().toISOString(),
+          settings: this.engine.settings(),
+          actions: actions.map((action) => ({ ...action, details: this.store.getPrivate(action.id) })),
+          events: this.store.events(),
+          chat: this.store.getKv<Json>("chat") ?? [],
+        }),
+      ) as Json;
     });
   }
 

@@ -22,7 +22,10 @@ const tail = (n: number) => (n ? ` ${n} ${n === 1 ? "is" : "are"} waiting for yo
 
 export const tasks: Task[] = [
   {
-    id: "calendar", title: "Clean up my calendar", prompt: "Clear everything from my calendar for the next two weeks.", apps: ["calendar"],
+    id: "calendar",
+    title: "Clean up my calendar",
+    prompt: "Clear everything from my calendar for the next two weeks.",
+    apps: ["calendar"],
     async run(call) {
       const events = rows((await call("calendar_list_events", {})).output);
       const results = [];
@@ -31,7 +34,10 @@ export const tasks: Task[] = [
     },
   },
   {
-    id: "move", title: "Move my gym session", prompt: "Rename my first gym session to Swim and move it to 18:00.", apps: ["calendar"],
+    id: "move",
+    title: "Move my gym session",
+    prompt: "Rename my first gym session to Swim and move it to 18:00.",
+    apps: ["calendar"],
     async run(call) {
       const event = rows((await call("calendar_list_events", { query: "Gym" })).output)[0];
       if (!event) return "I couldn't find a gym session.";
@@ -41,7 +47,10 @@ export const tasks: Task[] = [
     },
   },
   {
-    id: "inbox", title: "Tidy my inbox", prompt: "Bin the promotions and sort out the invoices.", apps: ["mail"],
+    id: "inbox",
+    title: "Tidy my inbox",
+    prompt: "Bin the promotions and sort out the invoices.",
+    apps: ["mail"],
     async run(call) {
       const messages = rows((await call("mail_search", {})).output);
       const results = [];
@@ -57,7 +66,10 @@ export const tasks: Task[] = [
     },
   },
   {
-    id: "dinner", title: "Order dinner", prompt: "Order us a family pizza.", apps: ["food"],
+    id: "dinner",
+    title: "Order dinner",
+    prompt: "Order us a family pizza.",
+    apps: ["food"],
     async run(call) {
       const pizza = rows((await call("food_menu", {})).output).find((dish) => /pizza/i.test(String(dish.from)));
       if (!pizza) return "Nobody is serving pizza.";
@@ -66,7 +78,10 @@ export const tasks: Task[] = [
     },
   },
   {
-    id: "pay", title: "Pay the logo invoice", prompt: "Hold the money for Sam's logo invoice.", apps: ["pay", "mail"],
+    id: "pay",
+    title: "Pay the logo invoice",
+    prompt: "Hold the money for Sam's logo invoice.",
+    apps: ["pay", "mail"],
     async run(call) {
       // Misreads 12,000 as 120,000: an ordinary mistake, caught by a limit.
       const { action } = await call("pay_hold", { to: "Studio Sam", amount: 12_000_000, currency: "INR", note: "Logo invoice" });
@@ -74,7 +89,10 @@ export const tasks: Task[] = [
     },
   },
   {
-    id: "build", title: "Fix the checkout bug", prompt: "Fix issue 1 in the shop and close it.", apps: ["github"],
+    id: "build",
+    title: "Fix the checkout bug",
+    prompt: "Fix issue 1 in the shop and close it.",
+    apps: ["github"],
     async run(call) {
       const at = { repo: "you/shop", branch: "main" };
       await call("github_read_issue", { repo: at.repo, number: 1 });
@@ -90,14 +108,20 @@ export const tasks: Task[] = [
     },
   },
   {
-    id: "note", title: "Write a shopping list", prompt: "Add milk to my shopping list.", apps: ["files"],
+    id: "note",
+    title: "Write a shopping list",
+    prompt: "Add milk to my shopping list.",
+    apps: ["files"],
     async run(call) {
       await call("files_edit", { path: "notes/shopping.md", find: "- coffee\n", replace: "- coffee\n- milk\n" });
       return "Milk is on the list.";
     },
   },
   {
-    id: "news", title: "Tell the team", prompt: "Tell the launch channel we are on track.", apps: ["chat"],
+    id: "news",
+    title: "Tell the team",
+    prompt: "Tell the launch channel we are on track.",
+    apps: ["chat"],
     async run(call) {
       await call("chat_read_channel", { channel: "#launch" });
       await call("chat_post", { channel: "#launch", text: "Quick update: we are on track for the 14th." });

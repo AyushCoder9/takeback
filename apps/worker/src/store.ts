@@ -15,7 +15,10 @@ const SCHEMA = [
 
 /** The ledger's tables inside one Durable Object. Contents and settings are encrypted with the account's key. */
 export class SqlStore implements Store {
-  constructor(private readonly sql: SqlStorage, private readonly key: Uint8Array) {
+  constructor(
+    private readonly sql: SqlStorage,
+    private readonly key: Uint8Array,
+  ) {
     for (const statement of SCHEMA) sql.exec(statement);
   }
 
@@ -72,7 +75,10 @@ export class SqlStore implements Store {
     return row ? (JSON.parse(open(this.key, new Uint8Array(row.sealed))) as Private) : null;
   }
   expire(now: number) {
-    const ids = this.sql.exec<{ id: string }>("DELETE FROM privates WHERE expires <= ? RETURNING id", now).toArray().map((row) => row.id);
+    const ids = this.sql
+      .exec<{ id: string }>("DELETE FROM privates WHERE expires <= ? RETURNING id", now)
+      .toArray()
+      .map((row) => row.id);
     // What an agent read or was told is only needed while its session is fresh.
     this.sql.exec("DELETE FROM kv WHERE at < ? AND (key LIKE 'read:%' OR key LIKE 'said:%')", now - 7 * 86_400_000);
     return ids;
@@ -85,7 +91,10 @@ export class SqlStore implements Store {
     this.sql.exec("INSERT OR IGNORE INTO touches VALUES (?, ?)", ref, actionId);
   }
   touching(ref: string) {
-    return this.sql.exec<{ action: string }>("SELECT action FROM touches JOIN actions ON actions.id = touches.action WHERE ref = ? ORDER BY actions.seq", ref).toArray().map((row) => row.action);
+    return this.sql
+      .exec<{ action: string }>("SELECT action FROM touches JOIN actions ON actions.id = touches.action WHERE ref = ? ORDER BY actions.seq", ref)
+      .toArray()
+      .map((row) => row.action);
   }
 
   getKv<T extends Json>(key: string) {
@@ -97,6 +106,9 @@ export class SqlStore implements Store {
     else this.sql.exec("INSERT OR REPLACE INTO kv VALUES (?, ?, ?)", key, Date.now(), seal(this.key, JSON.stringify(value)));
   }
   keys(prefix: string) {
-    return this.sql.exec<{ key: string }>("SELECT key FROM kv WHERE key >= ? AND key < ?", prefix, `${prefix}\uffff`).toArray().map((row) => row.key);
+    return this.sql
+      .exec<{ key: string }>("SELECT key FROM kv WHERE key >= ? AND key < ?", prefix, `${prefix}\uffff`)
+      .toArray()
+      .map((row) => row.key);
   }
 }

@@ -27,3 +27,6 @@ ml/runs/
 .DS_Store
 .vercel/
 worker-configuration.d.ts
+dist-server/
+ml/.venv/
+wrangler.production.jsonc

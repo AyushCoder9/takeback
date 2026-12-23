@@ -1,0 +1,46 @@
+{
+  "tools": 536,
+  "hard_to_undo": 154,
+  "always_ask": {
+    "accuracy": 0.287,
+    "missed_hard_tools": 0.0,
+    "false_alarms": 1.0
+  },
+  "word_list": {
+    "accuracy": 0.81,
+    "missed_hard_tools": 0.396,
+    "false_alarms": 0.107
+  },
+  "linear": {
+    "accuracy": 0.8,
+    "missed_hard_tools": 0.435,
+    "false_alarms": 0.105
+  },
+  "tuned_encoder_each_seed": [
+    {
+      "accuracy": 0.86,
+      "missed_hard_tools": 0.253,
+      "false_alarms": 0.094
+    },
+    {
+      "accuracy": 0.869,
+      "missed_hard_tools": 0.273,
+      "false_alarms": 0.073
+    },
+    {
+      "accuracy": 0.856,
+      "missed_hard_tools": 0.24,
+      "false_alarms": 0.105
+    }
+  ],
+  "tuned_encoder_average": {
+    "accuracy": 0.86,
+    "missed_hard_tools": 0.253,
+    "false_alarms": 0.094
+  },
+  "tuned_encoder_careful": {
+    "accuracy": 0.853,
+    "missed_hard_tools": 0.123,
+    "false_alarms": 0.157
+  }
+}

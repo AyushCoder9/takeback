@@ -1,11 +1,11 @@
-import { type Action, Engine, type Fields, UNDO_TOOL } from "@takeback/core";
-import { Server } from "@modelcontextprotocol/server";
-import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { createHash, randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline/promises";
+import { Server } from "@modelcontextprotocol/server";
+import { serveStdio } from "@modelcontextprotocol/server/stdio";
+import { type Action, Engine, type Fields, UNDO_TOOL } from "@takeback/core";
 import { folder } from "./folder";
 import { FileStore } from "./store";
 
@@ -79,7 +79,12 @@ async function main([command, root, id, ...flags]: string[]) {
       if (!/^y/i.test(reply)) return console.log("Nothing was changed.");
     }
     const { actions } = await engine.undo([action.id], { hash: plan.hash, by: "you" });
-    return console.log(actions.flatMap((done) => done.receipt ?? []).map((item) => `${item.outcome === "restored" ? "Restored and checked" : item.outcome}: ${item.name}`).join("\n"));
+    return console.log(
+      actions
+        .flatMap((done) => done.receipt ?? [])
+        .map((item) => `${item.outcome === "restored" ? "Restored and checked" : item.outcome}: ${item.name}`)
+        .join("\n"),
+    );
   }
   throw new Error(`There is no command called ${command}.\n\n${HELP}`);
 }
