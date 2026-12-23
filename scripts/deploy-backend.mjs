@@ -1,5 +1,6 @@
 // Puts the backend on Cloudflare. Safe to run again: it creates only what is missing.
-//   XDG_CONFIG_HOME=~/.config/takeback-cf pnpm deploy:backend
+//   pnpm deploy:backend <account id>
+// A new Cloudflare account needs its workers.dev name first: open Workers in the dashboard once.
 import { execFileSync } from "node:child_process";
 import { randomBytes, webcrypto } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -11,12 +12,23 @@ const worker = path.join(root, "apps/worker");
 const siteConfig = path.join(root, "apps/web/vercel.json");
 const configFile = path.join(worker, "wrangler.production.jsonc");
 const SITE = process.env.PUBLIC_ORIGIN ?? "https://takeback-roan.vercel.app";
-const wrangler = (args, input) => execFileSync("npx", ["wrangler", ...args], { cwd: worker, encoding: "utf8", stdio: ["pipe", "pipe", "inherit"], env: { ...process.env, WRANGLER_HIDE_BANNER: "true" }, ...(input && { input }) });
+const wrangler = (args, input) => execFileSync("npx", ["wrangler", ...args], { cwd: worker, encoding: "utf8", stdio: ["pipe", "pipe", "inherit"], env: { ...process.env, ...(process.argv[2] && { CLOUDFLARE_ACCOUNT_ID: process.argv[2] }), WRANGLER_HIDE_BANNER: "true" }, ...(input && { input }) });
 const json = (text) => JSON.parse(text.slice(text.search(/[[{]/)));
 
-const account = json(wrangler(["whoami", "--json"]));
+const account = (() => {
+  try {
+    return json(wrangler(["whoami", "--json"]));
+  } catch {
+    return {};
+  }
+})();
 if (!account.accounts?.length) throw new Error("Sign in first: npx wrangler login");
-console.log(`Account: ${account.accounts[0].name}`);
+// Signed in to the wrong account is an easy mistake, so the account is always named, never assumed.
+const chosen = account.accounts.find(({ id }) => id === process.argv[2]);
+if (!chosen) {
+  console.log(`Nothing was changed. Run again with the id of the account to use:\n${account.accounts.map(({ id, name }) => `  pnpm deploy:backend ${id}   (${name})`).join("\n")}`);
+  process.exit(1);
+}
 
 const databases = () => json(wrangler(["d1", "list", "--json"]));
 const find = (list, key) => list.find((entry) => (entry.name ?? entry.title) === key);
@@ -27,7 +39,7 @@ if (!find(spaces(), "takeback-oauth")) wrangler(["kv", "namespace", "create", "t
 const base = JSON.parse(readFileSync(path.join(worker, "wrangler.jsonc"), "utf8").replace(/^\s*\/\/.*$/gm, ""));
 const config = {
   ...base,
-  account_id: account.accounts[0].id,
+  account_id: chosen.id,
   vars: { PUBLIC_ORIGIN: SITE },
   ai: { binding: "AI" },
   d1_databases: [{ ...base.d1_databases[0], database_id: find(databases(), "takeback").uuid }],

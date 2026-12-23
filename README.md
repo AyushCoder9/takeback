@@ -84,7 +84,8 @@ The site deploys to Vercel from `main`. For the backend, on Cloudflare's free pl
 
 ```bash
 npx wrangler login
-pnpm deploy:backend
+pnpm deploy:backend               # lists your accounts, changes nothing
+pnpm deploy:backend <account id>
 ```
 
 It creates the database, key store and secrets, deploys, and points the site at the new backend. Then commit `apps/web/vercel.json` and push. Running it again is safe.

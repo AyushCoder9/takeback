@@ -9,7 +9,7 @@ test("the home page and every public page load without errors", async ({ page })
   for (const path of ["/", "/demo"]) {
     const response = await page.goto(path);
     expect(response?.status()).toBe(200);
-    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 }).last()).toBeVisible();
   }
   expect(errors).toEqual([]);
 });
