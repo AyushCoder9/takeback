@@ -35,7 +35,7 @@ export function TopBar() {
         ))}
       </nav>
       <Link to="/app/$" params={{ _splat: "" }} className="press rounded-xl bg-frost px-4 py-2.5 font-semibold text-spruce hover:bg-white">
-        Open Takeback
+        Open<span className="max-sm:sr-only"> Takeback</span>
       </Link>
       <details className="relative sm:hidden">
         <summary aria-label="Menu" className="grid size-11 list-none place-items-center rounded-xl">

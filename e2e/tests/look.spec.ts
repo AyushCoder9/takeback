@@ -33,6 +33,9 @@ test("nothing is wider than the screen, down to 320 pixels", async ({ page }) =>
     await page.goto(path);
     await page.getByRole("heading", { level: 1 }).first().waitFor({ state: "attached" });
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), path).toBeLessThanOrEqual(0);
+    // The same before our font arrives, when a wider one stands in.
+    await page.addStyleTag({ content: "* { font-family: Verdana, 'DejaVu Sans', sans-serif !important }" });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${path} without our font`).toBeLessThanOrEqual(0);
   }
 });
 

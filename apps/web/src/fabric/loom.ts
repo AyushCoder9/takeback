@@ -179,8 +179,11 @@ export class Loom {
     private readonly canvas: HTMLCanvasElement,
     private calm: boolean,
   ) {
-    const gl = canvas.getContext("webgl2", { alpha: true, antialias: false, premultipliedAlpha: true, powerPreference: "low-power" });
+    // Without a graphics chip this would freeze the page, so the plain drawing is used instead.
+    const gl = canvas.getContext("webgl2", { alpha: true, antialias: false, premultipliedAlpha: true, powerPreference: "low-power", failIfMajorPerformanceCaveat: true });
     if (!gl) throw new Error("WebGL2 is not available");
+    const info = gl.getExtension("WEBGL_debug_renderer_info");
+    if (info && /swiftshader|llvmpipe|software|basic render/i.test(String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)))) throw new Error("No graphics chip");
     this.gl = gl;
     this.knit = build(gl, VERTEX, FRAGMENT);
     this.yarn = build(gl, THREAD_VERTEX, THREAD_FRAGMENT);

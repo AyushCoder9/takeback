@@ -190,7 +190,15 @@ export function HeroFabric() {
   const pullIt = () => {
     if (undone) return;
     const cloth = loom.current;
-    if (!cloth) return setUndone(true);
+    if (!cloth) {
+      setUndone(true);
+      setTimeout(() => {
+        const kinds = Object.keys(STORIES) as Wool[];
+        setUndone(false);
+        setWool((kind) => kinds[(kinds.indexOf(kind) + 1) % kinds.length]!);
+      }, 4_200);
+      return;
+    }
     const first = groups.current.get(target.current)?.members[0];
     if (first && phase.current.kind === "idle") phase.current = { kind: "away", from: { ...cloth.centre(first.col, first.row), x: cloth.centre(first.col, first.row).x - 60 }, time: 0 };
   };
@@ -244,11 +252,13 @@ export function HeroFabric() {
 /** Drawn when WebGL is missing. */
 function PlainFabric() {
   const size = 18;
+  const rows = new Map<Wool, string>();
+  for (const { col, row, wool } of chart(50, 47)) rows.set(wool, `${rows.get(wool) ?? ""}M${col * size + 3} ${row * size * 0.82}l6 14l6-14`);
   return (
     <svg aria-hidden className="absolute inset-0 size-full" preserveAspectRatio="xMinYMin slice" viewBox="0 0 900 700" fill="none" strokeLinecap="round" strokeWidth="7">
       <rect width="900" height="700" fill="#b9c8ce" />
-      {chart(50, 47).map(({ col, row, wool }) => (
-        <path key={`${col},${row}`} d={`M${col * size + 3} ${row * size * 0.82} l6 14 l6 -14`} stroke={WOOL[wool]} />
+      {[...rows].map(([wool, path]) => (
+        <path key={wool} d={path} stroke={WOOL[wool]} />
       ))}
     </svg>
   );
