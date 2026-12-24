@@ -262,3 +262,30 @@ describe("GitHub change notices", () => {
     expect((await other.get<unknown[]>("/apps/outside")).json).toEqual([]);
   });
 });
+
+describe("Slack change notices", () => {
+  const sign = async (body: string, ts: string, secret = "slack-secret") => {
+    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    return `v0=${[...new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`v0:${ts}:${body}`)))].map((byte) => byte.toString(16).padStart(2, "0")).join("")}`;
+  };
+  const post = (body: string, ts: string, signature: string) => SELF.fetch(`${HOST}/api/webhooks/slack`, { method: "POST", headers: { "x-slack-request-timestamp": ts, "x-slack-signature": signature, "content-type": "application/json" }, body });
+  const now = () => String(Math.floor(Date.now() / 1000));
+
+  it("answers Slack's address check, and refuses unsigned or old notices", async () => {
+    const check = JSON.stringify({ type: "url_verification", challenge: "abc" });
+    expect(await (await post(check, now(), await sign(check, now()))).json()).toEqual({ challenge: "abc" });
+    expect((await post(check, now(), await sign(check, now(), "wrong"))).status).toBe(401);
+    const old = String(Math.floor(Date.now() / 1000) - 600);
+    expect((await post(check, old, await sign(check, old))).status).toBe(401);
+  });
+
+  it("shows a person's own edit in Slack to the account that connected that workspace", async () => {
+    const me = await Person.guest();
+    await env.DB.prepare("INSERT INTO slack_teams VALUES (?, ?)")
+      .bind("T1", await me.id())
+      .run();
+    const edit = JSON.stringify({ type: "event_callback", team_id: "T1", event: { type: "message", subtype: "message_changed", channel: "C1", message: { user: "U9" } } });
+    await post(edit, now(), await sign(edit, now()));
+    expect((await me.get<{ what: string }[]>("/apps/outside")).json).toEqual([expect.objectContaining({ what: "edited a message in <#C1>", by: "U9" })]);
+  });
+});

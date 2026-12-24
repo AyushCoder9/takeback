@@ -110,6 +110,8 @@ export function Apps({ guest = false, keep, installs = [] }: { guest?: boolean; 
     if (query.get("connected") === "github") toast.success("GitHub is connected");
     if (query.get("problem") === "github") toast.error("GitHub wasn't connected. Install the app, then try again.");
     if (query.get("connected") === "google") toast.success("Google is connected");
+    if (query.get("connected") === "slack") toast.success("Slack is connected");
+    if (query.get("problem") === "slack") toast.error("Slack wasn't connected. Try Add to Slack again.");
     if (query.get("problem") === "google") toast.error("Google wasn't connected. Allow Calendar, Gmail or Drive, then try again.");
     if (query.get("problem") === "keep") toast.error("Keep this account first, then connect real apps.");
     if (query.has("connected") || query.has("problem")) history.replaceState(null, "", location.pathname);

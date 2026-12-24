@@ -28,6 +28,10 @@ export interface Env {
   /** Google's AI-agent client, for Calendar, Gmail and Drive through Google's MCP servers. */
   GOOGLE_AGENT_ID?: string;
   GOOGLE_AGENT_SECRET?: string;
+  /** The Slack app, installed with "Add to Slack". */
+  SLACK_CLIENT_ID?: string;
+  SLACK_CLIENT_SECRET?: string;
+  SLACK_SIGNING_SECRET?: string;
   GOOGLE_ID?: string;
   GOOGLE_SECRET?: string;
 }

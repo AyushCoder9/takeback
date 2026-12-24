@@ -9,6 +9,7 @@ import { canUse, describeNotice, hasGithubApp, signedByGithub, userToken } from 
 import type { Answer } from "./ledger";
 import { isPushService } from "./push";
 import { hash, token } from "./seal";
+import { describeSlack, hasSlackApp, SLACK_SCOPES, signedBySlack, slackInstall } from "./slack";
 
 type App = { Bindings: Env; Variables: { user: User } };
 type C = Context<App>;
@@ -96,6 +97,19 @@ api.post("/webhooks/github", async (c) => {
   return c.json({ ok: true });
 });
 
+api.post("/webhooks/slack", async (c) => {
+  const raw = await c.req.text();
+  if (!(await signedBySlack(c.env, raw, c.req.header("x-slack-request-timestamp"), c.req.header("x-slack-signature")))) return c.json({ code: "signature", message: "Not signed by Slack." }, 401);
+  const payload = JSON.parse(raw) as { type: string; challenge?: string; team_id?: string; event?: Record<string, unknown> };
+  if (payload.type === "url_verification") return c.json({ challenge: payload.challenge });
+  const note = payload.event && describeSlack(payload.event);
+  if (note && payload.team_id) {
+    const { results } = await c.env.DB.prepare("SELECT user_id FROM slack_teams WHERE team_id = ?").bind(payload.team_id).all<{ user_id: string }>();
+    await Promise.all(results.map(({ user_id }) => give(ledgerOf(c.env, user_id).noteOutside(note))));
+  }
+  return c.json({ ok: true });
+});
+
 api.use(async (c, next) => {
   // Changes only count when they come from our own pages.
   if (c.req.method !== "GET" && c.req.header("origin") !== c.env.PUBLIC_ORIGIN) throw new Problem(403, "origin", "This request didn't come from Takeback.");
@@ -136,7 +150,7 @@ api.get("/me", async (c) => {
     providers: providers(c.env),
     pushKey: c.env.VAPID_PUBLIC ?? null,
     mcp: `${new URL(c.req.url).origin}/mcp`,
-    installs: [...(hasGithubApp(c.env) ? ["github"] : []), ...(c.env.GOOGLE_AGENT_ID && c.env.GOOGLE_AGENT_SECRET ? ["google"] : [])],
+    installs: [...(hasGithubApp(c.env) ? ["github"] : []), ...(c.env.GOOGLE_AGENT_ID && c.env.GOOGLE_AGENT_SECRET ? ["google"] : []), ...(hasSlackApp(c.env) ? ["slack"] : [])],
   });
 });
 api.post("/guest", async (c) => {
@@ -330,6 +344,28 @@ api.get("/apps/google/callback", async (c) => {
     return c.redirect(`${c.env.PUBLIC_ORIGIN}/app/apps?connected=google`);
   } catch (error) {
     console.error("google connect", (error as Error).message);
+    return fail();
+  }
+});
+// Slack: "Add to Slack" installs our app in a workspace and hands back a bot token.
+const slackBack = (env: Env) => `${env.PUBLIC_ORIGIN}/api/apps/slack/callback`;
+api.get("/apps/slack/install", async (c) => {
+  if (!hasSlackApp(c.env)) throw new Problem(404, "not_found", "Slack isn't set up on this server.");
+  if (c.get("user").guest) return c.redirect(`${c.env.PUBLIC_ORIGIN}/app/apps?problem=keep`);
+  const state = await remember(c.env, "slack-connect", c.get("user").id, 10 * 60_000);
+  return c.redirect(`https://slack.com/oauth/v2/authorize?${new URLSearchParams({ client_id: c.env.SLACK_CLIENT_ID!, scope: SLACK_SCOPES.join(","), redirect_uri: slackBack(c.env), state })}`);
+});
+api.get("/apps/slack/callback", async (c) => {
+  const fail = () => c.redirect(`${c.env.PUBLIC_ORIGIN}/app/apps?problem=slack`);
+  try {
+    const { value, user_id } = await recall(c.env, c.req.query("state") ?? "");
+    if (value !== "slack-connect" || user_id !== c.get("user").id || !c.req.query("code")) return fail();
+    const { token: bot, team } = await slackInstall(c.env, c.req.query("code")!, slackBack(c.env));
+    await give(ledger(c).addConnection("slack", { token: bot }));
+    await c.env.DB.prepare("INSERT OR IGNORE INTO slack_teams VALUES (?, ?)").bind(team, user_id).run();
+    return c.redirect(`${c.env.PUBLIC_ORIGIN}/app/apps?connected=slack`);
+  } catch (error) {
+    console.error("slack connect", (error as Error).message);
     return fail();
   }
 });
