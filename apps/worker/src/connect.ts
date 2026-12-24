@@ -94,6 +94,9 @@ site.post("/authorize", async (c) => {
       scope: approved.request.scope,
       props: { userId: user.id, agent: clientName.slice(0, 60) },
     });
+    // The code reads "user:grant:secret". Keeping the grant here lets it be listed and revoked at once.
+    const grant = new URL(redirectTo).searchParams.get("code")?.split(":")[1];
+    if (grant) await c.env.DB.prepare("INSERT OR IGNORE INTO assistants (grant_id, user_id, name, created) VALUES (?, ?, ?, ?)").bind(grant, user.id, clientName.slice(0, 60), Date.now()).run();
     approved.headers.set("location", redirectTo);
     return new Response(null, { status: 302, headers: approved.headers });
   } catch (error) {

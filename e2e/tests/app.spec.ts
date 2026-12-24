@@ -94,7 +94,6 @@ test("a second person approves from their own device", async ({ browser }) => {
 });
 
 test("connect an assistant through its real sign-in, then hold what it does", async ({ page }) => {
-  test.skip(!!process.env.LIVE_URL);
   await guest(page);
   await go(page, "Assistants");
   const url = await page.getByLabel("Connection address").inputValue();

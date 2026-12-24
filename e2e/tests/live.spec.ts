@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { button, guest, row } from "./helpers";
 
-// Runs against a real address: LIVE_URL=https://... pnpm --filter e2e exec playwright test --project=live
+// Runs against the deployed site: pnpm test:live
 test("the home page and every public page load without errors", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));

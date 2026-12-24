@@ -231,11 +231,13 @@ api.post("/practice/edit", async (c) => {
   return c.json(await give(ledger(c).editPractice(ref, change)));
 });
 api.get("/assistants", async (c) => {
-  const { items } = await c.env.OAUTH_PROVIDER.listUserGrants(c.get("user").id);
-  return c.json(items.map((grant) => ({ id: grant.id, name: (grant.metadata as { name?: string } | null)?.name ?? "Assistant", since: grant.createdAt * 1000 })));
+  const { results } = await c.env.DB.prepare("SELECT grant_id AS id, name, created AS since FROM assistants WHERE user_id = ? ORDER BY created DESC").bind(c.get("user").id).all<{ id: string; name: string; since: number }>();
+  return c.json(results);
 });
 api.delete("/assistants/:id", async (c) => {
-  await c.env.OAUTH_PROVIDER.revokeGrant(c.req.param("id"), c.get("user").id);
+  const user = c.get("user").id;
+  await c.env.OAUTH_PROVIDER.revokeGrant(c.req.param("id"), user);
+  await c.env.DB.prepare("DELETE FROM assistants WHERE grant_id = ? AND user_id = ?").bind(c.req.param("id"), user).run();
   return c.json({ ok: true });
 });
 /** Lets the assistant sign-in page know who this is, when it opens on a different address from the site. */
@@ -346,7 +348,9 @@ api.delete("/account", async (c) => {
 
 export async function deleteAccount(env: Env, userId: string): Promise<void> {
   const oauth = env.OAUTH_PROVIDER;
-  if (oauth) for (const grant of (await oauth.listUserGrants(userId)).items) await oauth.revokeGrant(grant.id, userId);
+  const { results } = await env.DB.prepare("SELECT grant_id FROM assistants WHERE user_id = ?").bind(userId).all<{ grant_id: string }>();
+  const grants = new Set([...results.map((row) => row.grant_id), ...(oauth ? (await oauth.listUserGrants(userId)).items.map((grant) => grant.id) : [])]);
+  if (oauth) for (const grant of grants) await oauth.revokeGrant(grant, userId);
   // The object ends itself once empty, which reaches us as an error.
   await ledgerOf(env, userId)
     .destroy()

@@ -13,10 +13,9 @@ export default defineConfig({
   reporter: [["list"]],
   use: { baseURL: live ?? "http://localhost:5173", trace: "retain-on-failure", serviceWorkers: "block" },
   projects: [
-    { name: "desktop", use: { ...devices["Desktop Chrome"], launchOptions }, testIgnore: /live/ },
-    { name: "phone", use: { ...devices["Pixel 7"], launchOptions }, testMatch: /(demo|look)\.spec/ },
+    { name: "desktop", use: { ...devices["Desktop Chrome"], launchOptions }, ...(!live && { testIgnore: /live/ }) },
+    { name: "phone", use: { ...devices["Pixel 7"], launchOptions }, testMatch: live ? /(demo|look|live)\.spec/ : /(demo|look)\.spec/ },
     { name: "safari", use: { ...devices["Desktop Safari"] }, testMatch: /(demo|look)\.spec/ },
-    { name: "live", use: { ...devices["Desktop Chrome"] }, testMatch: /live\.spec/ },
   ],
   ...(!live && {
     webServer: [
