@@ -2,16 +2,31 @@
 
 ```mermaid
 flowchart LR
-  A[Claude and other assistants] -->|MCP + OAuth| W[Worker]
-  P[Web app on Vercel] -->|/api, passed through| W
-  P <-->|live updates| L
+  A[Claude and other assistants] -->|MCP + OAuth| V
+  U[People, in the browser] --> V[takeback-roan.vercel.app]
+  V -->|site files| P[Web app]
+  V -->|/api, /mcp, sign-in: passed through| W[Worker on Cloudflare]
+  U <-.->|live updates, one-time ticket| L
   W --> L[Ledger: one Durable Object per account]
-  W --> D[(D1: people, passkeys, invitations)]
+  W --> D[(D1: people, passkeys, assistants, installations)]
   L --> S[(SQLite: events, actions, encrypted details)]
-  L --> C[Connectors: GitHub, Slack, PayPal sandbox, practice apps]
+  L --> C[Connectors]
+  C --> G[GitHub App]
+  C --> M[Google's MCP servers: Calendar, Gmail, Drive]
+  C --> K[Slack, PayPal sandbox, practice apps]
+  G -.->|signed notices| W
+  K -.->|signed notices| W
   F[takeback-files, on your computer] --> E[Same engine, local SQLite]
   B[Demo, in the browser] --> E2[Same engine, in memory]
 ```
+
+## One address
+Everything people and assistants see is `takeback-roan.vercel.app`. Vercel serves the site and passes `/api`, `/mcp`, `/authorize`, `/token`, `/register` and `/.well-known` on to the Worker. Vercel says which address was asked for, so the Worker answers as the site: sign-in metadata, the connection address and redirects all name the site. Only live updates connect to the Worker directly, because Vercel can't pass a socket through. They need a one-time ticket from the API and an origin check.
+
+## Connecting real apps
+- **GitHub** uses our GitHub App. People install it on the repositories they choose, then sign in to GitHub once so we can check the installation is theirs. Tokens last an hour and are made when needed. GitHub's signed notices show edits made on GitHub itself.
+- **Google** uses Google's own MCP servers for assistants. One sign-in with an AI-agent client covers Calendar, Gmail and Drive. We use the endpoint without Google's confirmation prompts, and leave out actions that would need one (sending, deleting events, binning), because Takeback never answers Google's confirmation for a person. Google data is never learned from or saved as a test.
+- **Slack** uses Add to Slack, with signed event notices. **PayPal** uses sandbox keys.
 
 ## One engine, four homes
 `packages/core` has no network, database or clock. The server, the demo, the local program and the tests all run the same code and only swap what is around it.

@@ -1,0 +1,52 @@
+{
+  "people": 300,
+  "actionsEach": 2000,
+  "results": [
+    {
+      "policy": "Always ask",
+      "interruptionsPer100": 100,
+      "unwantedPer1000": 0
+    },
+    {
+      "policy": "Simple rule (in the product)",
+      "interruptionsPer100": 49,
+      "unwantedPer1000": 5.35
+    },
+    {
+      "policy": "Contextual bandit, 80% sure",
+      "interruptionsPer100": 40.7,
+      "unwantedPer1000": 9.3
+    },
+    {
+      "policy": "Contextual bandit, 85% sure",
+      "interruptionsPer100": 47.8,
+      "unwantedPer1000": 7.59
+    },
+    {
+      "policy": "Contextual bandit, 90% sure",
+      "interruptionsPer100": 59.4,
+      "unwantedPer1000": 4.8
+    },
+    {
+      "policy": "Contextual bandit, 93% sure",
+      "interruptionsPer100": 70.7,
+      "unwantedPer1000": 1.57
+    },
+    {
+      "policy": "Contextual bandit, 95% sure",
+      "interruptionsPer100": 77.8,
+      "unwantedPer1000": 0.19
+    },
+    {
+      "policy": "Contextual bandit, 97% sure",
+      "interruptionsPer100": 84.3,
+      "unwantedPer1000": 0
+    }
+  ],
+  "bestAtSameSafety": {
+    "policy": "Contextual bandit, 90% sure",
+    "interruptionsPer100": 59.4,
+    "unwantedPer1000": 4.8
+  },
+  "replaces": false
+}

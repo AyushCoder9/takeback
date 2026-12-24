@@ -1,5 +1,6 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
+import bandit from "../../../../evals/bandit.json";
 import ml from "../../../../ml/results.json";
 import quality from "../quality.json";
 import { cx } from "../ui/kit";
@@ -20,7 +21,9 @@ const Help = () => (
     <H>Connect Claude</H>
     <L
       items={[
-        "Open Takeback, then Assistants, and copy the address.",
+        <>
+          Open Takeback, then Assistants, and copy the address. It is <code className="rounded bg-sunk px-1">https://takeback-roan.vercel.app/mcp</code>.
+        </>,
         "In Claude: Settings, Connectors, Add custom connector. Paste it and connect.",
         "Allow the connection on our page.",
         <>
@@ -36,17 +39,44 @@ const Help = () => (
     <p>
       A small program keeps local files safe without sending them anywhere. It is in the <code className="rounded bg-sunk px-1">packages/local</code> folder of the source code, with instructions.
     </p>
+    <H>Connect your apps</H>
+    <p>Keep your account with a passkey first. Then, in Apps:</p>
+    <L
+      items={[
+        <>
+          <strong>GitHub:</strong> install our GitHub App on the repositories you choose, then sign in to GitHub once to prove they are yours.
+        </>,
+        <>
+          <strong>Google:</strong> one sign-in connects Calendar, Gmail and Drive, through Google's own servers for assistants. While Google reviews the app, only invited accounts can connect, and Google asks you to sign in again every 7 days.
+        </>,
+        <>
+          <strong>Slack:</strong> choose Add to Slack and pick a workspace.
+        </>,
+        <>
+          <strong>PayPal:</strong> paste the keys of a sandbox app from PayPal's developer site. No real money can move.
+        </>,
+      ]}
+    />
     <H>What each app can do</H>
     <L
       items={[
         <>
-          <strong>GitHub:</strong> files, issues, comments and branches, using a token you make for chosen repositories.
+          <strong>GitHub:</strong> files, issues, comments and branches. A file change is undone with a new commit, so history keeps both.
+        </>,
+        <>
+          <strong>Google Calendar:</strong> list, create and change events, and answer invitations. Google's tools for assistants can't delete events, so a new event stays until you remove it.
+        </>,
+        <>
+          <strong>Gmail:</strong> search, read, label, archive and write drafts. Nothing is sent: sending, binning and spam need Google's own confirmation, which only you can give in Gmail.
+        </>,
+        <>
+          <strong>Google Drive:</strong> search, read, create, rename, move, star and copy. Moving to the bin needs your confirmation in Drive.
         </>,
         <>
           <strong>Slack:</strong> post, edit and delete the bot's own messages.
         </>,
         <>
-          <strong>PayPal:</strong> sandbox only. No real money.
+          <strong>PayPal:</strong> sandbox only. Hold, capture, release and refund.
         </>,
         <>
           <strong>Practice apps:</strong> calendar, mail, files, code, chat, payments and food. All pretend.
@@ -120,13 +150,30 @@ const Quality = () => (
       </a>{" "}
       project (CC BY 4.0), then tested it on apps it had never seen. It beat a word list, but still called {Math.round(ml.tuned_encoder_average.missed_hard_tools * 100)}% of the hard-to-undo tools safe. So it is not in the product, and any tool we don't know counts as permanent.
     </p>
+    <H>Tried on real accounts</H>
+    <L
+      items={[
+        "GitHub, through the live site: an issue's title and label changed and then undone, keeping a text edit made on GitHub meanwhile. A file edit undone with a new commit while a second file stayed. A comment held and stopped. Two commits held for two minutes, then made on time.",
+        "Google Calendar: an event moved and renamed, then put back exactly.",
+        "Gmail: a thread starred, then unstarred.",
+        "Google Drive: a file created and starred, and the star taken back. Binning it was refused by Google until a person confirms, so we removed that from what assistants can ask for.",
+        "Edits made directly on GitHub show up within seconds, through signed notices.",
+      ]}
+    />
+    <H>How strong are the tests?</H>
+    <p>We changed the undo engine and the decision rules in 836 small ways, one at a time, to see whether the tests notice. They caught 87% of the changes: 85% in undo and 89% in decisions. Our goal is 90%.</p>
+    <H>Would a smarter learner ask less?</H>
+    <p>
+      Takeback stops asking after 13 approvals in a row. We tried a contextual bandit on {bandit.people} simulated people, {bandit.actionsEach.toLocaleString("en")} actions each. As safe as our rule, it asked {bandit.bestAtSameSafety?.interruptionsPer100 ?? "more"} times per 100 actions, against our{" "}
+      {bandit.results[1]!.interruptionsPer100}. So the simple rule stays.
+    </p>
     <H>What doesn't work</H>
     <L
       items={[
         "If you retype exactly what your AI wrote, we can't tell it was you. Undo treats it as untouched.",
         "A sent email or a food order can't be taken back. Holding it first is the only protection.",
         "The attack check finds names, links, files and amounts copied from someone else's text. It misses an instruction that contains none of those.",
-        "Real apps can behave differently from our pretend ones. GitHub, Slack and PayPal are tested against recorded replies, not yet by many real users.",
+        "Real apps can behave differently from our pretend ones. GitHub and Google were tried on real accounts, but not yet by many people. Slack and PayPal are tested against recorded replies.",
       ]}
     />
   </>
@@ -176,6 +223,16 @@ function Status() {
 
 const Changes = () => (
   <>
+    <H>24 December 2026</H>
+    <L
+      items={[
+        "Accounts are open. Everything, including the assistant connection, lives at takeback-roan.vercel.app.",
+        "GitHub connects through our GitHub App, and edits made on GitHub show up as they happen.",
+        "Google Calendar, Gmail and Drive, through Google's own servers for assistants.",
+        "Add to Slack, with Slack's edits shown as they happen.",
+        "Sign in with GitHub or Google, as well as passkeys.",
+      ]}
+    />
     <H>23 December 2026: first version</H>
     <L
       items={[
@@ -198,12 +255,22 @@ const Privacy = () => (
         "A record of each action: what it was, when, and what was decided.",
         "The contents needed to undo it. Encrypted, and deleted after 7, 30 or 90 days, as you choose.",
         "Keys for the apps you connect. Encrypted, never shown again, never sent to an assistant.",
+        "If you sign in with GitHub or Google, only the account's ID and your name.",
       ]}
     />
+    <H>Google data</H>
+    <p>
+      Takeback's use of information from Google APIs follows the{" "}
+      <a className="underline" href="https://developers.google.com/terms/api-services-user-data-policy">
+        Google API Services User Data Policy
+      </a>
+      , including its Limited Use rules. We read and change your Calendar, Gmail and Drive only to do what you or your assistant asked, and to undo it. Google data is never used to train models, never saved as a test, and never used to learn what you approve. It is deleted with the rest of an action's details, after 7,
+      30 or 90 days. Disconnecting Google ends Google's permission at once.
+    </p>
     <H>Who else sees anything</H>
     <L
       items={[
-        "Cloudflare runs our servers, and Vercel serves this site.",
+        "Cloudflare runs our servers. Vercel serves this site and passes requests on to them.",
         "If you type your own request to the built-in assistant, your words and the app data it needs go to a model on Cloudflare, or to the provider whose key you added.",
         "Your browser's notification service gets an empty nudge, with no details.",
         "Nobody else. No ads, no tracking, no training on your data.",
