@@ -153,15 +153,21 @@ describe("Google Calendar through Google's MCP server", () => {
 });
 
 describe("Gmail through Google's MCP server", () => {
-  it("bins a thread and brings it back, keeping a label you added since", async () => {
+  it("archives a thread and brings it back to the inbox, keeping a label you added since", async () => {
     const google = fakeGoogle();
     const { act, undo } = run(gmailLive(token, google.fetcher));
-    const binned = await act("gmail_trash", { id: "t1" });
-    expect(google.threads.get("t1")!.has("TRASH")).toBe(true);
+    const archived = await act("gmail_archive", { id: "t1" });
+    expect(google.threads.get("t1")!.has("INBOX")).toBe(false);
     google.threads.get("t1")!.add("Label_7");
     google.threads.get("t1")!.delete("UNREAD");
-    await undo(binned.id);
+    await undo(archived.id);
     expect([...google.threads.get("t1")!].sort()).toEqual(["INBOX", "Label_7", "Label_9"]);
+  });
+
+  it("leaves out binning and spam, which need Google's own confirmation", () => {
+    const names = gmailLive(token, fakeGoogle().fetcher).tools.map((tool) => tool.name);
+    expect(names).not.toContain("gmail_trash");
+    expect(names).toContain("gmail_archive");
   });
 
   it("labels by name and refuses a label that doesn't exist", async () => {
@@ -184,11 +190,8 @@ describe("Google Drive through Google's MCP server", () => {
     expect(google.files.get("f1")).toMatchObject({ title: "Budget", starred: false });
   });
 
-  it("asks before binning, and says the bin can't be emptied back from here", async () => {
-    const google = fakeGoogle();
-    const { engine } = run(gdriveLive(token, google.fetcher));
-    const { action } = await engine.propose({ tool: "gdrive_trash", args: { id: "f1" }, agent: "Test", run: "r" });
-    expect(action.status).toBe("asking");
-    expect(action.recovery).toBe("none");
+  it("doesn't offer binning, because Google wants the person to confirm it there", async () => {
+    const { tools } = gdriveLive(token, fakeGoogle().fetcher);
+    expect(tools.map((tool) => tool.name)).not.toContain("gdrive_trash");
   });
 });

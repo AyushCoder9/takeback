@@ -20,8 +20,10 @@ export function googleCaller(server: Server, token: Token, fetcher: Fetch = (inp
     });
     if (response.status === 401) throw new Rejected("Google no longer accepts this connection. Connect Google again in Takeback.");
     if (response.status === 403) throw new Rejected("Google refused this. The connection may be missing a permission.");
-    if (!response.ok) throw new Error(`Google answered ${response.status}`);
     const raw = await response.text();
+    // A 4xx is a refusal: nothing happened. Anything else leaves the outcome unknown.
+    if (response.status >= 400 && response.status < 500 && response.status !== 429) throw new Rejected(`Google refused: ${raw.replace(/\s+/g, " ").slice(0, 300)}`);
+    if (!response.ok) throw new Error(`Google answered ${response.status}`);
     // Replies come as plain JSON or as a short event stream. The last data line holds the answer.
     const body = raw.trimStart().startsWith("{")
       ? raw
@@ -224,12 +226,6 @@ export function gmailLive(token: Token, fetcher?: Fetch): Connector {
         case "gmail_archive":
           await call("unlabel_thread", { threadId: id, labelIds: ["INBOX"] });
           return { refs: [at(id)], output: { ok: true } };
-        case "gmail_trash":
-          await call("trash_thread", { threadId: id });
-          return { refs: [at(id)], output: { ok: true } };
-        case "gmail_spam":
-          await call("mark_thread_spam", { threadId: id });
-          return { refs: [at(id)], output: { ok: true } };
         case "gmail_draft": {
           const draft = await call("create_draft", { to: list(args.to), ...(list(args.cc).length && { cc: list(args.cc) }), subject: args.subject!, body: args.body! });
           return { output: { ok: true, draft: text(draft.id), note: "Saved as a draft. Nothing was sent." } };
@@ -245,7 +241,7 @@ export function gmailLive(token: Token, fetcher?: Fetch): Connector {
       }
       const now = await snapshot(before[0]!.ref);
       const has = (name: string) => list(now?.labels).includes(name);
-      const wanted: Record<string, boolean> = tool === "gmail_archive" ? { INBOX: false } : tool === "gmail_trash" ? { TRASH: true } : tool === "gmail_spam" ? { SPAM: true } : Object.fromEntries([...list(args.add).map((name) => [name, true]), ...list(args.remove).map((name) => [name, false])]);
+      const wanted: Record<string, boolean> = tool === "gmail_archive" ? { INBOX: false } : Object.fromEntries([...list(args.add).map((name) => [name, true]), ...list(args.remove).map((name) => [name, false])]);
       return Object.entries(wanted).every(([name, on]) => has(name) === on) ? done([before[0]!.ref]) : { happened: "no" };
     },
     async revert({ ref, to }) {
@@ -276,7 +272,7 @@ export function gdriveLive(token: Token, fetcher?: Fetch): Connector {
   const at = (id: Json | undefined): Ref => ({ app: "gdrive", kind: "file", id: text(id) });
   const stateOf = (file: Fields): State => ({ title: text(file.title), folder: text(file.parentId), starred: file.starred === true, trashed: file.trashed === true, shared: !!file.visibility && !/private|only|owner/i.test(text(file.visibility)) });
   const snapshot = async (ref: Ref): Promise<State> => {
-    const file = await orNull(() => call("get_file_metadata", { fileId: ref.id, excludeContentSnippets: true }));
+    const file = await orNull(() => call("get_file_metadata", { fileId: ref.id, excludeContentSnippets: true, includeRichMetadata: true }));
     return file ? stateOf(file) : null;
   };
   const named = async (title: string) => {
@@ -310,9 +306,6 @@ export function gdriveLive(token: Token, fetcher?: Fetch): Connector {
           const copy = await call("copy_file", { fileId: args.id!, ...(args.title && { title: args.title }), ...(args.folder && { parentId: args.folder }) });
           return { refs: [at(copy.id)], output: { ok: true, id: text(copy.id) } };
         }
-        case "gdrive_trash":
-          await call("trash_file", { fileId: args.id! });
-          return { refs: [at(args.id)], output: { ok: true } };
         default:
           throw new Rejected("Google Drive can't do that here.");
       }
@@ -324,15 +317,11 @@ export function gdriveLive(token: Token, fetcher?: Fetch): Connector {
       }
       if (tool === "gdrive_copy_file") return { happened: "unsure" };
       const now = await snapshot(before[0]!.ref);
-      if (tool === "gdrive_trash") return now?.trashed ? done([before[0]!.ref]) : { happened: "no" };
       const ok = !!now && (args.title === undefined || now.title === args.title) && (args.folder === undefined || now.folder === args.folder) && (args.starred === undefined || now.starred === args.starred);
       return ok ? done([before[0]!.ref]) : { happened: "no" };
     },
     async revert({ ref, to }) {
-      if (to === null) {
-        await call("trash_file", { fileId: ref.id });
-        return { ref, how: "compensate" };
-      }
+      if (to === null) throw new Rejected("Google asks you to confirm anything moved to the bin. Remove it in Google Drive.");
       const now = await snapshot(ref);
       if (!now) throw new Rejected("The file is gone from Google Drive.");
       if (now.trashed && !to.trashed) throw new Rejected("Google's tools for assistants can't take files out of the bin. Restore it from the bin in Google Drive.");

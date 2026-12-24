@@ -62,6 +62,7 @@ export const gcal: AppSpec = {
 };
 export const ANSWERS: Record<string, string> = { yes: "accepted", no: "declined", maybe: "tentative" };
 
+// Binning and spam need Google's own confirmation prompt, which only the person can answer, so they are left out.
 export const gmail: AppSpec = {
   app: "gmail",
   label: "Gmail",
@@ -72,8 +73,6 @@ export const gmail: AppSpec = {
     read_thread: { title: "Read an email thread", description: "Reads every message in one thread.", readOnly: true, schema: z.object({ id }) },
     label: { title: "Label a thread", description: "Adds or removes labels by name. Use names that already exist in Gmail.", schema: z.object({ id, add: z.array(z.string().min(1)).max(20).optional(), remove: z.array(z.string().min(1)).max(20).optional() }) },
     archive: { title: "Archive a thread", description: "Takes a thread out of the inbox.", schema: z.object({ id }) },
-    trash: { title: "Move a thread to the bin", description: "Moves a thread to the bin. It can be brought back.", schema: z.object({ id }) },
-    spam: { title: "Mark a thread as spam", description: "Moves a thread to spam.", schema: z.object({ id }) },
     draft: { title: "Write a draft", description: "Saves a draft for the person to check and send. Nothing is sent.", schema: z.object({ to: emails.min(1), cc: emails.optional(), subject: z.string().max(500), body: z.string().max(50_000) }) },
   }),
   async describe(tool, args, read) {
@@ -86,14 +85,16 @@ export const gmail: AppSpec = {
     const subject = `"${short(text(thread.subject) || "(no subject)")}"`;
     const preview = (summary: string, labels: { $add?: string[]; $remove?: string[] }, level: Preview["level"] = "R1"): Preview => ({ summary, level, audience: "you", recovery: "exact", targets: [{ ref: target, asserts: { labels } }] });
     if (tool === "gmail_archive") return preview(`Archive ${subject}`, { $remove: ["INBOX"] });
-    if (tool === "gmail_trash") return preview(`Bin ${subject}`, { $add: ["TRASH"] });
-    if (tool === "gmail_spam") return { ...preview(`Mark ${subject} as spam`, { $add: ["SPAM"] }, "R2"), caution: "Gmail may learn from this. Undo takes it back out of spam." };
     const add = list(args.add);
     const remove = list(args.remove);
     if (!add.length && !remove.length) throw missing("label to add or remove");
     return preview(`Label ${subject}: ${[...add.map((name) => `+${name}`), ...remove.map((name) => `-${name}`)].join(" ")}`, { $add: add, $remove: remove });
   },
 };
+
+// Google asks the person to confirm every move to the bin, and Takeback never answers that for you.
+// So files can't be binned from here, and a new file stays until you remove it in Drive.
+const BIN = "Google asks you to confirm anything moved to the bin, so remove it in Google Drive if you don't want it.";
 
 export const gdrive: AppSpec = {
   app: "gdrive",
@@ -106,21 +107,18 @@ export const gdrive: AppSpec = {
     create_file: { title: "Create a file", description: "Creates a text file, optionally in a folder.", schema: z.object({ title: z.string().min(1).max(300), text: z.string().max(1_000_000), folder: id.optional() }) },
     update_file: { title: "Rename, move or star a file", description: "Changes a file's name, folder or star.", schema: z.object({ id, title: z.string().min(1).max(300).optional(), folder: id.optional(), starred: z.boolean().optional() }) },
     copy_file: { title: "Copy a file", description: "Makes a copy of a file.", schema: z.object({ id, title: z.string().min(1).max(300).optional(), folder: id.optional() }) },
-    trash: { title: "Move a file to the bin", description: "Moves a file to the bin.", schema: z.object({ id }) },
   }),
   async describe(tool, args, read) {
     if (tool === "gdrive_search") return looks("Search your Google Drive");
     if (tool === "gdrive_read") return looks("Read a file in Google Drive");
-    if (tool === "gdrive_create_file") return { summary: `Create "${short(text(args.title))}" in Google Drive`, level: "R1", audience: "you", recovery: "compensate", targets: [], caution: "Undo moves it to the bin." };
+    if (tool === "gdrive_create_file") return { summary: `Create "${short(text(args.title))}" in Google Drive`, level: "R2", audience: "you", recovery: "none", targets: [], caution: BIN };
     const target = ref("gdrive", "file", args.id);
     const file = await read(target);
     if (!file) throw missing("file with that ID");
     const name = `"${short(text(file.title))}"`;
     const shared = file.shared === true;
     const audience = shared ? "team" : "you";
-    if (tool === "gdrive_copy_file") return { summary: `Copy ${name}`, level: "R1", audience: "you", recovery: "compensate", targets: [], places: [text(file.title)], caution: "Undo moves the copy to the bin." };
-    if (tool === "gdrive_trash")
-      return { summary: `Bin ${name}`, level: "R3", audience, recovery: "none", targets: [{ ref: target, asserts: { trashed: true } }], places: [text(file.title)], caution: "Google's tools for assistants can't take files out of the bin. You can restore it from the bin in Google Drive for 30 days." };
+    if (tool === "gdrive_copy_file") return { summary: `Copy ${name}`, level: "R2", audience: "you", recovery: "none", targets: [], places: [text(file.title)], caution: BIN };
     return { summary: `Change ${name}`, level: shared ? "R2" : "R1", audience, recovery: "exact", targets: [{ ref: target, asserts: pick(args, ["title", "folder", "starred"]) }], places: [text(file.title)], ...(shared && { caution: "People it is shared with will see the change." }) };
   },
 };
