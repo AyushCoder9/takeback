@@ -95,7 +95,7 @@ describe("decide, check by check", () => {
   });
 
   it("holds until quiet hours end, including hours that cross midnight", () => {
-    const quiet = (from: number, to: number): Rule => ({ id: "1", kind: "quiet", from, to, offset: 0 });
+    const quiet = (from: number, to: number) => ({ id: "1", kind: "quiet" as const, from, to, offset: 0 });
     expect(quietFor(quiet(600, 780), NOON)).toBe(60 * 60_000 - 30_000);
     expect(quietFor(quiet(780, 900), NOON)).toBe(0);
     expect(quietFor(quiet(1320, 420), Date.UTC(2026, 11, 24, 23, 0))).toBe(8 * 60 * 60_000);
