@@ -43,3 +43,13 @@ jobs:
         with:
           name: browser-traces
           path: e2e/test-results
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - name: Secrets in any commit
+        run: docker run --rm -v "$PWD:/repo" zricethezav/gitleaks@sha256:691af3c7c5a48b16f187ce3446d5f194838f91238f27270ed36eef6359a574d9 git /repo --redact --no-banner
+      - name: Code scan
+        run: pipx run semgrep==1.190.0 scan --metrics=off --error --config p/typescript --config p/security-audit --config p/owasp-top-ten --config p/secrets --exclude node_modules --exclude dist .

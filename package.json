@@ -13,9 +13,13 @@
     "test:browser": "pnpm --filter e2e test",
     "test:live": "LIVE_URL=${LIVE_URL:-https://takeback-roan.vercel.app} pnpm --filter e2e test --project=desktop --project=phone --project=safari",
     "quality": "pnpm --filter evals start",
-    "deploy:backend": "node scripts/deploy-backend.mjs"
+    "deploy:backend": "node scripts/deploy-backend.mjs",
+    "test:mutation": "HISTORIES=300 STORIES=150 stryker run"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.12"
+    "@biomejs/biome": "^2.6.12",
+    "@stryker-mutator/core": "^10.2.0",
+    "@stryker-mutator/vitest-runner": "^10.2.0",
+    "vitest": "^5.1.2"
   }
 }
