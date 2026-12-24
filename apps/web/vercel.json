@@ -3,13 +3,45 @@
   "framework": "vite",
   "rewrites": [
     {
+      "source": "/api/:path*",
+      "destination": "https://takeback.takeback-undo.workers.dev/api/:path*"
+    },
+    {
+      "source": "/mcp",
+      "destination": "https://takeback.takeback-undo.workers.dev/mcp"
+    },
+    {
+      "source": "/mcp/:path*",
+      "destination": "https://takeback.takeback-undo.workers.dev/mcp/:path*"
+    },
+    {
+      "source": "/authorize",
+      "destination": "https://takeback.takeback-undo.workers.dev/authorize"
+    },
+    {
+      "source": "/authorize/:path*",
+      "destination": "https://takeback.takeback-undo.workers.dev/authorize/:path*"
+    },
+    {
+      "source": "/token",
+      "destination": "https://takeback.takeback-undo.workers.dev/token"
+    },
+    {
+      "source": "/register",
+      "destination": "https://takeback.takeback-undo.workers.dev/register"
+    },
+    {
+      "source": "/.well-known/:path*",
+      "destination": "https://takeback.takeback-undo.workers.dev/.well-known/:path*"
+    },
+    {
       "source": "/((?!api/|assets/|.*\\.).*)",
       "destination": "/app.html"
     }
   ],
   "headers": [
     {
-      "source": "/(.*)",
+      "source": "/((?!authorize|token|register|mcp|\\.well-known|api/).*)",
       "headers": [
         {
           "key": "X-Content-Type-Options",
@@ -25,7 +57,7 @@
         },
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://*.workers.dev wss://*.workers.dev; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' wss://takeback.takeback-undo.workers.dev; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
         }
       ]
     },

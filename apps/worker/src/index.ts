@@ -29,8 +29,29 @@ function providerFor(origin: string): OAuthProvider<Env> {
   return provider;
 }
 
+export const BACKEND = "x-takeback-backend";
+
+/**
+ * The site passes requests through from its own address, so people and assistants only ever see that one.
+ * The backend then answers as that address. Only live updates connect here directly, because the site can't pass a socket through.
+ */
+export function asSeen(request: Request, env: Env): Request {
+  const url = new URL(request.url);
+  const seen = new URL(env.PUBLIC_ORIGIN);
+  const headers = new Headers(request.headers);
+  headers.set(BACKEND, url.origin);
+  if (request.headers.get("x-forwarded-host") === seen.host && url.pathname !== "/live") {
+    url.protocol = seen.protocol;
+    url.host = seen.host;
+  }
+  return new Request(url, { method: request.method, headers, body: request.body, redirect: "manual" });
+}
+
 export default {
-  fetch: (request, env, ctx) => providerFor(new URL(request.url).origin).fetch(request, env, ctx),
+  fetch(request, env, ctx) {
+    const seen = asSeen(request, env);
+    return providerFor(new URL(seen.url).origin).fetch(seen, env, ctx);
+  },
   /** Once a day: remove guests who never came back, and anything past its date. */
   async scheduled(_event, env, ctx) {
     const now = Date.now();

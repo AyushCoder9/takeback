@@ -222,3 +222,14 @@ describe("developer tools", () => {
     webSocket!.close();
   });
 });
+
+describe("behind the site's address", () => {
+  it("answers as the site, and keeps live updates on its own address", async () => {
+    const site = env.PUBLIC_ORIGIN;
+    const via = { "x-forwarded-host": new URL(site).host };
+    const meta = await (await SELF.fetch("https://takeback.example.workers.dev/.well-known/oauth-protected-resource/mcp", { headers: via })).json<{ resource: string }>();
+    expect(meta.resource).toBe(`${site}/mcp`);
+    const direct = await (await SELF.fetch("https://takeback.example.workers.dev/.well-known/oauth-protected-resource/mcp")).json<{ resource: string }>();
+    expect(direct.resource).toBe("https://takeback.example.workers.dev/mcp");
+  });
+});

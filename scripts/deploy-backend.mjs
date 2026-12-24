@@ -73,6 +73,10 @@ if (Object.keys(missing).length) wrangler(["secret", "bulk", ...use], JSON.strin
 
 // The site passes /api through to the backend, so the public address never changes.
 const web = JSON.parse(readFileSync(siteConfig, "utf8"));
-web.rewrites = [{ source: "/api/:path*", destination: `${url}/api/:path*` }, ...web.rewrites.filter((rule) => !rule.source.startsWith("/api"))];
+// Everything the backend answers, including the assistant's sign-in and connection, goes through the site's address.
+const passed = ["/api/:path*", "/mcp", "/mcp/:path*", "/authorize", "/authorize/:path*", "/token", "/register", "/.well-known/:path*"];
+web.rewrites = [...passed.map((source) => ({ source, destination: `${url}${source}` })), ...web.rewrites.filter((rule) => rule.destination === "/app.html")];
+const connect = web.headers[0].headers.find((header) => header.key === "Content-Security-Policy");
+connect.value = connect.value.replace(/connect-src [^;]*/, `connect-src 'self' ${url.replace("https", "wss")}`);
 writeFileSync(siteConfig, `${JSON.stringify(web, null, 2)}\n`);
 console.log(`Backend: ${url}\nSecrets are saved in ${safe}. Keep a copy somewhere safe.\nNow commit apps/web/vercel.json and push, so ${SITE} uses it.`);

@@ -170,7 +170,7 @@ api.post("/recovery", async (c) => {
   return c.json({ code: await newRecoveryCode(c.env, c.get("user").id) });
 });
 
-api.get("/live", async (c) => c.json({ url: `${new URL(c.req.url).origin.replace(/^http/, "ws")}/live?ticket=${await remember(c.env, "live", c.get("user").id, 60_000)}` }));
+api.get("/live", async (c) => c.json({ url: `${(c.req.header("x-takeback-backend") ?? new URL(c.req.url).origin).replace(/^http/, "ws")}/live?ticket=${await remember(c.env, "live", c.get("user").id, 60_000)}` }));
 api.get("/view", async (c) => c.json(await give(ledger(c).view())));
 api.get("/actions", async (c) => {
   const query = z.object({ before: z.coerce.number().int().optional(), run: z.string().max(300).optional(), app: app.optional() }).safeParse(c.req.query());
@@ -238,7 +238,7 @@ api.delete("/assistants/:id", async (c) => {
   await c.env.OAUTH_PROVIDER.revokeGrant(c.req.param("id"), c.get("user").id);
   return c.json({ ok: true });
 });
-/** Lets the assistant sign-in page, which lives on the backend's own address, know who this is. */
+/** Lets the assistant sign-in page know who this is, when it opens on a different address from the site. */
 api.post("/handoff", async (c) => {
   const { state } = await body(c, z.object({ state: z.string().length(64) }));
   return c.json({ code: await remember(c.env, `handoff:${state}`, c.get("user").id, 60_000) });
