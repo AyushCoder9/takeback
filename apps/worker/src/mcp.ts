@@ -44,7 +44,17 @@ export function report(action: Action, output: Json | undefined) {
   const tail = `Action ID: ${action.id}`;
   switch (action.status) {
     case "done":
-      return said(output ?? `Done. ${tail}`);
+      // The ID comes back with the result, so the assistant can refer to it later, for example to ask for an undo.
+      if (output === undefined || output === null) return said(`Done. ${tail}`);
+      return said(action.level === "R0" ? output : { result: output, action: action.id });
+    case "stopped":
+      return said(`The person stopped this. It did not happen. Don't try it another way. ${tail}`, true);
+    case "undone":
+    case "partly":
+      return said(`This happened, then the person ${action.status === "partly" ? "partly undid" : "undid"} it. ${tail}`);
+    case "executing":
+    case "undoing":
+      return said(`Takeback is still working on this. ${tail}`);
     case "held":
       return said(`Held, not done yet. ${action.decision.reason} It goes ahead at ${new Date(action.due!).toISOString()} unless the person stops it. Don't repeat this call. ${tail}`);
     case "asking":

@@ -76,6 +76,8 @@ export interface Outside {
   link?: string;
 }
 
+const ISSUE_VERBS: Record<string, string> = { opened: "opened", edited: "edited", closed: "closed", reopened: "reopened", labeled: "labelled", unlabeled: "removed a label from", deleted: "deleted", transferred: "moved" };
+
 /** Turns a GitHub notice into one plain line, or nothing when it isn't a change worth showing. */
 export function describeNotice(event: string, payload: Record<string, unknown>): Outside | null {
   const repo = (payload.repository as { full_name?: string } | undefined)?.full_name ?? "a repository";
@@ -85,8 +87,10 @@ export function describeNotice(event: string, payload: Record<string, unknown>):
   const at = Date.now();
   const who = by.login ?? "someone";
   if (event === "issues") {
+    const verb = ISSUE_VERBS[String(payload.action)];
+    if (!verb) return null;
     const issue = payload.issue as { number: number; title: string; html_url: string };
-    return { app: "github", what: `${String(payload.action).replace(/_/g, " ")} issue #${issue.number} "${issue.title}" in ${repo}`, by: who, at, link: issue.html_url };
+    return { app: "github", what: `${verb} issue #${issue.number} "${issue.title}" in ${repo}`, by: who, at, link: issue.html_url };
   }
   if (event === "issue_comment") {
     const issue = payload.issue as { number: number };

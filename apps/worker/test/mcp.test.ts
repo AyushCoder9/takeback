@@ -66,7 +66,7 @@ describe("the gateway", () => {
       const asked = (await person.view()).waiting.find((action) => action.app === "takeback")!;
       expect(asked).toMatchObject({ agent: "Claude", summary: 'Undo: Change "Gym"' });
       await person.post(`/actions/${asked.id}/decision`, { approve: true, hash: asked.hash });
-      expect(words(await client.callTool({ name: "takeback_check", arguments: { id: rename.id } }))).toContain("did not happen");
+      expect(words(await client.callTool({ name: "takeback_check", arguments: { id: rename.id } }))).toContain("then the person undid it");
       const wrong = await client.callTool({ name: "calendar_update_event", arguments: { id: 7 } });
       expect(wrong.isError).toBe(true);
     });
