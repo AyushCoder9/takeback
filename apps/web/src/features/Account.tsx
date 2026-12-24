@@ -14,6 +14,8 @@ export interface Me {
   providers: ("google" | "github")[];
   pushKey: string | null;
   mcp: string;
+  /** Apps connected by installing our app on their side, instead of pasting a key. */
+  installs?: string[];
 }
 
 const cancelled = (error: unknown) => error instanceof Error && ["NotAllowedError", "AbortError"].includes(error.name);

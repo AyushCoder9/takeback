@@ -1,9 +1,10 @@
 import type { AppView } from "@takeback/core";
-import { type ReactNode, useState } from "react";
-import { useClient, useView, useWork } from "../client/context";
+import { type ReactNode, useEffect, useState } from "react";
+import { toast } from "sonner";
+import { useClient, useLoaded, useView, useWork } from "../client/context";
 import { api } from "../client/live";
 import { WOOL, woolOf } from "../fabric/yarn";
-import { Button, Section, Switch } from "../ui/kit";
+import { ago, Button, Section, Switch } from "../ui/kit";
 
 const HOW: Record<string, { label: string; steps: ReactNode; fields: { name: string; label: string }[] }> = {
   github: {
@@ -70,7 +71,46 @@ function Row({ app, children }: { app: AppView; children?: ReactNode }) {
   );
 }
 
-export function Apps({ guest = false, keep }: { guest?: boolean; keep?: ReactNode }) {
+interface Outside {
+  app: string;
+  what: string;
+  by: string;
+  at: number;
+  link?: string;
+}
+
+/** Edits made in the app itself. Undo keeps them, and this shows they were seen. */
+function Outside() {
+  const { data } = useLoaded(() => api<Outside[]>("GET", "/apps/outside"), []);
+  if (!data?.length) return null;
+  return (
+    <Section title="Changed outside Takeback" hint="Edits made in the app directly. Undo keeps them.">
+      <ul className="grid gap-1">
+        {data.slice(0, 8).map((note) => (
+          <li key={`${note.at}${note.what}`} className="flex flex-wrap gap-x-2 rounded-xl bg-sheet px-4 py-3">
+            <strong>{note.by}</strong>
+            {note.link ? (
+              <a className="underline" href={note.link} target="_blank" rel="noreferrer">
+                {note.what}
+              </a>
+            ) : (
+              <span>{note.what}</span>
+            )}
+            <span className="ml-auto text-soft">{ago(note.at)}</span>
+          </li>
+        ))}
+      </ul>
+    </Section>
+  );
+}
+
+export function Apps({ guest = false, keep, installs = [] }: { guest?: boolean; keep?: ReactNode; installs?: string[] }) {
+  useEffect(() => {
+    const query = new URLSearchParams(location.search);
+    if (query.get("connected") === "github") toast.success("GitHub is connected");
+    if (query.get("problem") === "github") toast.error("GitHub wasn't connected. Install the app, then try again.");
+    if (query.has("connected") || query.has("problem")) history.replaceState(null, "", location.pathname);
+  }, []);
   const client = useClient();
   const { apps } = useView();
   const [adding, setAdding] = useState<string | null>(null);
@@ -113,11 +153,17 @@ export function Apps({ guest = false, keep }: { guest?: boolean; keep?: ReactNod
           ) : (
             missing.length > 0 && (
               <div className="flex flex-wrap gap-2">
-                {missing.map((app) => (
-                  <Button key={app} onClick={() => setAdding(app)}>
-                    Connect {HOW[app]!.label}
-                  </Button>
-                ))}
+                {missing.map((app) =>
+                  installs.includes(app) ? (
+                    <a key={app} href={`/api/apps/${app}/install`} className="press inline-flex min-h-11 items-center rounded-xl border-[1.5px] border-line bg-sheet px-4 font-semibold">
+                      Connect {HOW[app]!.label}
+                    </a>
+                  ) : (
+                    <Button key={app} onClick={() => setAdding(app)}>
+                      Connect {HOW[app]!.label}
+                    </Button>
+                  ),
+                )}
               </div>
             )
           )}
@@ -134,6 +180,7 @@ export function Apps({ guest = false, keep }: { guest?: boolean; keep?: ReactNod
           </div>
         </Section>
       )}
+      {client.mode === "live" && real.length > 0 && <Outside />}
       <Section
         title="Practice apps"
         hint="Safe to break. Try anything here before you connect something real."

@@ -18,6 +18,11 @@ export interface Env {
   AI?: { run(model: string, input: unknown): Promise<unknown> };
   VAPID_PUBLIC?: string;
   VAPID_PRIVATE?: string;
+  /** The GitHub App. Its client ID and secret also sign people in. */
+  GITHUB_APP_ID?: string;
+  GITHUB_APP_SLUG?: string;
+  GITHUB_APP_KEY?: string;
+  GITHUB_WEBHOOK_SECRET?: string;
   GITHUB_ID?: string;
   GITHUB_SECRET?: string;
   GOOGLE_ID?: string;

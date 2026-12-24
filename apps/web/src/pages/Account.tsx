@@ -130,7 +130,7 @@ function Screens({ client, me, refresh, page, notice, now }: { client: Client; m
             case "limits":
               return <LiveLimits me={me} refresh={refresh} />;
             case "apps":
-              return <Apps guest={me.user!.guest} keep={<KeepAccount me={me} refresh={refresh} why="Keep this account first, so nobody else can reach your real apps." />} />;
+              return <Apps guest={me.user!.guest} installs={me.installs ?? []} keep={<KeepAccount me={me} refresh={refresh} why="Keep this account first, so nobody else can reach your real apps." />} />;
             case "assistants":
               return <Assistants me={me} />;
             case "people":

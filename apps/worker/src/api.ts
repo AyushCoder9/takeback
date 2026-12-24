@@ -3,8 +3,9 @@ import type { Rule, SavedTest } from "@takeback/core";
 import { type Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import * as z from "zod";
-import { AuthError, createSession, createUser, endSession, finishPasskey, finishProvider, finishSignIn, newRecoveryCode, providers, remember, startPasskey, startProvider, startSignIn, type User, useRecoveryCode, userFor } from "./auth";
+import { AuthError, createSession, createUser, endSession, finishPasskey, finishProvider, finishSignIn, newRecoveryCode, providers, recall, remember, startPasskey, startProvider, startSignIn, type User, useRecoveryCode, userFor } from "./auth";
 import { count, type Env, ledgerOf } from "./env";
+import { canUse, describeNotice, hasGithubApp, signedByGithub, userToken } from "./github";
 import type { Answer } from "./ledger";
 import { isPushService } from "./push";
 import { hash, token } from "./seal";
@@ -70,6 +71,31 @@ api.onError((error, c) => {
 });
 api.notFound((c) => c.json({ code: "not_found", message: "No such route." }, 404));
 
+// ---- change notices from apps -------------------------------------------------------------------------
+
+api.post("/webhooks/github", async (c) => {
+  const raw = await c.req.text();
+  if (!(await signedByGithub(c.env, raw, c.req.header("x-hub-signature-256")))) return c.json({ code: "signature", message: "Not signed by GitHub." }, 401);
+  const event = c.req.header("x-github-event") ?? "";
+  const payload = JSON.parse(raw) as Record<string, unknown>;
+  const installation = (payload.installation as { id?: number } | undefined)?.id;
+  if (!installation) return c.json({ ok: true });
+  const { results } = await c.env.DB.prepare("SELECT user_id FROM github_installations WHERE installation_id = ?").bind(installation).all<{ user_id: string }>();
+  if (event === "installation" && payload.action === "deleted") {
+    await Promise.all(
+      results.map(async ({ user_id }) => {
+        const secret = await give(ledgerOf(c.env, user_id).connectedTo("github"));
+        if (secret && "installation" in secret && secret.installation === installation) await give(ledgerOf(c.env, user_id).removeConnection("github"));
+      }),
+    );
+    await c.env.DB.prepare("DELETE FROM github_installations WHERE installation_id = ?").bind(installation).run();
+    return c.json({ ok: true });
+  }
+  const note = describeNotice(event, payload);
+  if (note) await Promise.all(results.map(({ user_id }) => give(ledgerOf(c.env, user_id).noteOutside(note))));
+  return c.json({ ok: true });
+});
+
 api.use(async (c, next) => {
   // Changes only count when they come from our own pages.
   if (c.req.method !== "GET" && c.req.header("origin") !== c.env.PUBLIC_ORIGIN) throw new Problem(403, "origin", "This request didn't come from Takeback.");
@@ -105,7 +131,7 @@ api.get("/admin", async (c) => {
 
 api.get("/me", async (c) => {
   const user = await userFor(c.env, getCookie(c, COOKIE));
-  return c.json({ user: user && { id: user.id, name: user.name, guest: !!user.guest }, providers: providers(c.env), pushKey: c.env.VAPID_PUBLIC ?? null, mcp: `${new URL(c.req.url).origin}/mcp` });
+  return c.json({ user: user && { id: user.id, name: user.name, guest: !!user.guest }, providers: providers(c.env), pushKey: c.env.VAPID_PUBLIC ?? null, mcp: `${new URL(c.req.url).origin}/mcp`, installs: hasGithubApp(c.env) ? ["github"] : [] });
 });
 api.post("/guest", async (c) => {
   if (await userFor(c.env, getCookie(c, COOKIE))) return c.json({ ok: true });
@@ -222,6 +248,36 @@ api.put("/apps/:app/connection", async (c) => {
   const secret = await body(c, z.union([z.object({ token: z.string().trim().min(10).max(500) }), z.object({ id: z.string().trim().min(10).max(200), secret: z.string().trim().min(10).max(200) })]));
   return c.json({ who: await give(ledger(c).addConnection(c.req.param("app"), secret)) });
 });
+// GitHub: install the app on chosen repositories, then prove it's yours by signing in to GitHub once.
+const githubBack = (env: Env) => `${env.PUBLIC_ORIGIN}/api/apps/github/callback`;
+api.get("/apps/github/install", async (c) => {
+  if (!hasGithubApp(c.env)) throw new Problem(404, "not_found", "GitHub isn't set up on this server.");
+  if (c.get("user").guest) return c.redirect(`${c.env.PUBLIC_ORIGIN}/app/apps?problem=keep`);
+  return c.redirect(`https://github.com/apps/${c.env.GITHUB_APP_SLUG}/installations/new`);
+});
+api.get("/apps/github/installed", async (c) => {
+  const installation = Number(c.req.query("installation_id"));
+  if (!hasGithubApp(c.env) || !Number.isSafeInteger(installation) || installation <= 0) return c.redirect(`${c.env.PUBLIC_ORIGIN}/app/apps?problem=github`);
+  const state = await remember(c.env, `github-install:${installation}`, c.get("user").id, 10 * 60_000);
+  return c.redirect(`https://github.com/login/oauth/authorize?${new URLSearchParams({ client_id: c.env.GITHUB_ID!, redirect_uri: githubBack(c.env), state })}`);
+});
+api.get("/apps/github/callback", async (c) => {
+  const fail = () => c.redirect(`${c.env.PUBLIC_ORIGIN}/app/apps?problem=github`);
+  try {
+    const { value, user_id } = await recall(c.env, c.req.query("state") ?? "");
+    const installation = Number(value.replace("github-install:", ""));
+    if (!value.startsWith("github-install:") || user_id !== c.get("user").id) return fail();
+    if (!(await canUse(await userToken(c.env, c.req.query("code") ?? "", githubBack(c.env)), installation))) return fail();
+    await give(ledger(c).addConnection("github", { installation }));
+    await c.env.DB.prepare("INSERT OR IGNORE INTO github_installations VALUES (?, ?)").bind(installation, user_id).run();
+    return c.redirect(`${c.env.PUBLIC_ORIGIN}/app/apps?connected=github`);
+  } catch (error) {
+    console.error("github install", (error as Error).message);
+    return fail();
+  }
+});
+api.get("/apps/outside", async (c) => c.json(await give(ledger(c).outsideChanges())));
+
 api.delete("/apps/:app/connection", async (c) => c.json(await give(ledger(c).removeConnection(c.req.param("app")))));
 api.put("/apps/:app", async (c) => c.json(await give(ledger(c).switchApp(c.req.param("app"), (await body(c, z.object({ on: z.boolean() }))).on))));
 api.get("/practice", async (c) => c.json(await give(ledger(c).practiceItems())));

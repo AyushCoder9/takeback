@@ -23,8 +23,11 @@ const splitFile = (id: string) => {
 };
 const url = (path: string) => path.split("/").map(encodeURIComponent).join("/");
 
-export function githubLive(token: string, fetcher: Fetch = (input, init) => fetch(input, init)): Connector {
-  const api = (path: string, init: { method?: string; body?: Json; allow?: number[] } = {}) => call(fetcher, `https://api.github.com${path}`, { ...init, headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "user-agent": "takeback", "x-github-api-version": "2022-11-28" } });
+/** `token` can be a function, for GitHub App tokens that expire within the hour. */
+export function githubLive(token: string | (() => Promise<string>), fetcher: Fetch = (input, init) => fetch(input, init)): Connector {
+  const current = typeof token === "string" ? async () => token : token;
+  const api = async (path: string, init: { method?: string; body?: Json; allow?: number[] } = {}) =>
+    call(fetcher, `https://api.github.com${path}`, { ...init, headers: { authorization: `Bearer ${await current()}`, accept: "application/vnd.github+json", "user-agent": "takeback", "x-github-api-version": "2022-11-28" } });
 
   async function getFile(repo: string, branch: string, path: string): Promise<{ sha: string; content: string } | null> {
     const { status, json } = await api(`/repos/${repo}/contents/${url(path)}?ref=${encodeURIComponent(branch)}`, { allow: [404] });

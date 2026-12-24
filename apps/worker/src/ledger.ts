@@ -4,12 +4,13 @@ import { type AccountView, type Action, type ActionQuery, answer, type Connector
 import { findTask, sampleWorld, twins, World, type WorldData } from "@takeback/twins";
 import { converse, ownKey, PROVIDERS, workersAi } from "./assistant";
 import { count, type Env } from "./env";
+import { installationAccount, installationToken, type Outside } from "./github";
 import { sendPush } from "./push";
 import { masterKey, newKey, open, seal } from "./seal";
 import { SqlStore } from "./store";
 
 export type Answer<T> = { ok: true; value: T } | { ok: false; code: string; message: string };
-type Secret = { token: string } | { id: string; secret: string };
+type Secret = { token: string } | { id: string; secret: string } | { installation: number };
 interface Connection {
   secret: Secret;
   who: string;
@@ -168,7 +169,18 @@ export class Ledger extends DurableObject<Env> {
   }
   private off = () => (this.store.getKv<Json>("off") as string[] | null) ?? [];
 
+  private passes = new Map<number, { token: string; expires: number }>();
+  /** GitHub App tokens last an hour. One is kept until five minutes before it runs out. */
+  private async pass(installation: number): Promise<string> {
+    const kept = this.passes.get(installation);
+    if (kept && kept.expires - Date.now() > 300_000) return kept.token;
+    const fresh = await installationToken(this.env, installation);
+    this.passes.set(installation, fresh);
+    return fresh.token;
+  }
+
   private build(app: string, secret: Secret): Connector {
+    if ("installation" in secret) return githubLive(() => this.pass(secret.installation));
     if ("id" in secret) return paypalSandbox(secret.id, secret.secret);
     return app === "github" ? githubLive(secret.token) : slackLive(secret.token);
   }
@@ -176,12 +188,28 @@ export class Ledger extends DurableObject<Env> {
   addConnection(app: string, secret: Secret): Promise<Answer<string>> {
     return this.answer(async () => {
       if (!REAL.includes(app as (typeof REAL)[number])) throw new Refused("invalid", "That app can't be connected.");
-      const who = "id" in secret ? await paypalWho(secret.id, secret.secret) : app === "github" ? await githubWho(secret.token) : await slackWho(secret.token);
+      const who = "installation" in secret ? await installationAccount(this.env, secret.installation) : "id" in secret ? await paypalWho(secret.id, secret.secret) : app === "github" ? await githubWho(secret.token) : await slackWho(secret.token);
       this.store.setKv(`connection:${app}`, { secret, who } as unknown as Json);
       this.live = null;
       this.send({ type: "view" });
       return who;
     });
+  }
+
+  /** Changes made in an app directly, not through Takeback. Shown so nothing is a surprise at undo time. */
+  noteOutside(note: Outside): Promise<Answer<null>> {
+    return this.answer(() => {
+      this.store.setKv("outside", [note, ...this.outside()].slice(0, 30) as unknown as Json);
+      this.send({ type: "view" });
+      return null;
+    });
+  }
+  outside = () => (this.store.getKv<Json>("outside") as unknown as Outside[] | null) ?? [];
+  outsideChanges(): Promise<Answer<Outside[]>> {
+    return this.answer(() => this.outside());
+  }
+  connectedTo(app: string): Promise<Answer<Secret | null>> {
+    return this.answer(() => this.connection(app)?.secret ?? null);
   }
 
   removeConnection(app: string): Promise<Answer<null>> {

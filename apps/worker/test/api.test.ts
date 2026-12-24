@@ -233,3 +233,32 @@ describe("behind the site's address", () => {
     expect(direct.resource).toBe("https://takeback.example.workers.dev/mcp");
   });
 });
+
+describe("GitHub change notices", () => {
+  const sign = async (body: string, secret = "hook-secret") => {
+    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    return `sha256=${[...new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(body)))].map((byte) => byte.toString(16).padStart(2, "0")).join("")}`;
+  };
+  const notice = (body: string, signature: string, event = "issues") => SELF.fetch(`${HOST}/api/webhooks/github`, { method: "POST", headers: { "x-github-event": event, "x-hub-signature-256": signature, "content-type": "application/json" }, body });
+
+  it("refuses notices that GitHub didn't sign", async () => {
+    const body = JSON.stringify({ installation: { id: 7 } });
+    expect((await notice(body, await sign(body, "wrong"))).status).toBe(401);
+    expect((await notice(body, "sha256=00")).status).toBe(401);
+  });
+
+  it("shows a person's own GitHub edit to the accounts using that installation, and ignores our own", async () => {
+    const me = await Person.guest();
+    const other = await Person.guest();
+    await env.DB.prepare("INSERT INTO github_installations VALUES (?, ?)")
+      .bind(41, await me.id())
+      .run();
+    const edit = JSON.stringify({ action: "edited", installation: { id: 41 }, repository: { full_name: "me/site" }, sender: { login: "me", type: "User" }, issue: { number: 3, title: "Checkout", html_url: "https://github.com/me/site/issues/3" } });
+    expect((await notice(edit, await sign(edit))).status).toBe(200);
+    const ours = JSON.stringify({ action: "labeled", installation: { id: 41 }, repository: { full_name: "me/site" }, sender: { login: "takeback-undo[bot]", type: "Bot" }, issue: { number: 3, title: "Checkout", html_url: "" } });
+    await notice(ours, await sign(ours));
+    const seen = (await me.get<{ what: string; by: string }[]>("/apps/outside")).json;
+    expect(seen).toEqual([expect.objectContaining({ what: 'edited issue #3 "Checkout" in me/site', by: "me" })]);
+    expect((await other.get<unknown[]>("/apps/outside")).json).toEqual([]);
+  });
+});
