@@ -96,7 +96,7 @@ export function ago(at: number, now = Date.now()): string {
   return new Date(now).toDateString() === date.toDateString() ? time : `${date.toLocaleDateString([], { day: "numeric", month: "short" })}, ${time}`;
 }
 
-export const APP_NAMES: Record<string, string> = { calendar: "Calendar", mail: "Mail", files: "Files", github: "GitHub", chat: "Chat", slack: "Slack", pay: "Payments", paypal: "PayPal", food: "Food", takeback: "Takeback" };
+export const APP_NAMES: Record<string, string> = { calendar: "Calendar", mail: "Mail", files: "Files", github: "GitHub", chat: "Chat", slack: "Slack", pay: "Payments", paypal: "PayPal", gcal: "Google Calendar", gmail: "Gmail", gdrive: "Google Drive", food: "Food", takeback: "Takeback" };
 export const appName = (app: string) => APP_NAMES[app] ?? app;
 
 export function ActionRow({ action, onOpen, children, now }: { action: Action; onOpen: (id: string) => void; children?: ReactNode; now?: number }) {

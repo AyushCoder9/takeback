@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { githubLive, githubWho, paypalSandbox, paypalWho, slackLive, slackWho } from "@takeback/apps/live";
+import { gcalLive, gdriveLive, githubLive, githubWho, gmailLive, googleWho, paypalSandbox, paypalWho, slackLive, slackWho } from "@takeback/apps/live";
 import { type AccountView, type Action, type ActionQuery, answer, type Connector, type Details, defaultSettings, detailsOf, Engine, type Fields, firstBreak, type Json, Refused, Rejected, type Rule, replay, type SavedTest, type Settings, savedChat, savedTests, toTest, toTrace, UNDO_TOOL, viewOf } from "@takeback/core";
 import { findTask, sampleWorld, twins, World, type WorldData } from "@takeback/twins";
 import { converse, ownKey, PROVIDERS, workersAi } from "./assistant";
@@ -10,15 +10,16 @@ import { masterKey, newKey, open, seal } from "./seal";
 import { SqlStore } from "./store";
 
 export type Answer<T> = { ok: true; value: T } | { ok: false; code: string; message: string };
-type Secret = { token: string } | { id: string; secret: string } | { installation: number };
+type Secret = { token: string } | { id: string; secret: string } | { installation: number } | { google: string };
 interface Connection {
   secret: Secret;
   who: string;
 }
 
-const REAL = ["github", "slack", "paypal"] as const;
+const REAL = ["github", "slack", "paypal", "gcal", "gmail", "gdrive"] as const;
+export const GOOGLE_APPS = ["gcal", "gmail", "gdrive"] as const;
 /** A practice app steps aside once the real one is connected. */
-const STANDS_IN: Record<string, string> = { github: "github", slack: "chat", paypal: "pay" };
+const STANDS_IN: Record<string, string> = { github: "github", slack: "chat", paypal: "pay", gcal: "calendar", gmail: "mail", gdrive: "files" };
 const PER_MINUTE = 120;
 const PER_DAY = 3_000;
 const MODEL_CALLS_A_DAY = 100;
@@ -179,7 +180,28 @@ export class Ledger extends DurableObject<Env> {
     return fresh.token;
   }
 
+  private access = new Map<string, { token: string; expires: number }>();
+  /** Google access tokens last an hour. The refresh token stays encrypted in this account's store. */
+  private async googleAccess(refresh: string): Promise<string> {
+    const kept = this.access.get(refresh);
+    if (kept && kept.expires - Date.now() > 120_000) return kept.token;
+    const response = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: refresh, client_id: this.env.GOOGLE_AGENT_ID ?? "", client_secret: this.env.GOOGLE_AGENT_SECRET ?? "" }),
+    });
+    const reply = (await response.json()) as { access_token?: string; expires_in?: number; error?: string };
+    if (reply.error === "invalid_grant") throw new Rejected("Google no longer accepts this connection. Connect Google again in Takeback.");
+    if (!reply.access_token) throw new Error(`Google sign-in refresh failed: ${response.status}`);
+    this.access.set(refresh, { token: reply.access_token, expires: Date.now() + (reply.expires_in ?? 3_600) * 1000 });
+    return reply.access_token;
+  }
+
   private build(app: string, secret: Secret): Connector {
+    if ("google" in secret) {
+      const token = () => this.googleAccess(secret.google);
+      return app === "gcal" ? gcalLive(token) : app === "gmail" ? gmailLive(token) : gdriveLive(token);
+    }
     if ("installation" in secret) return githubLive(() => this.pass(secret.installation));
     if ("id" in secret) return paypalSandbox(secret.id, secret.secret);
     return app === "github" ? githubLive(secret.token) : slackLive(secret.token);
@@ -188,7 +210,8 @@ export class Ledger extends DurableObject<Env> {
   addConnection(app: string, secret: Secret): Promise<Answer<string>> {
     return this.answer(async () => {
       if (!REAL.includes(app as (typeof REAL)[number])) throw new Refused("invalid", "That app can't be connected.");
-      const who = "installation" in secret ? await installationAccount(this.env, secret.installation) : "id" in secret ? await paypalWho(secret.id, secret.secret) : app === "github" ? await githubWho(secret.token) : await slackWho(secret.token);
+      const who =
+        "google" in secret ? await googleWho(await this.googleAccess(secret.google)) : "installation" in secret ? await installationAccount(this.env, secret.installation) : "id" in secret ? await paypalWho(secret.id, secret.secret) : app === "github" ? await githubWho(secret.token) : await slackWho(secret.token);
       this.store.setKv(`connection:${app}`, { secret, who } as unknown as Json);
       this.live = null;
       this.send({ type: "view" });
@@ -213,8 +236,11 @@ export class Ledger extends DurableObject<Env> {
   }
 
   removeConnection(app: string): Promise<Answer<null>> {
-    return this.answer(() => {
+    return this.answer(async () => {
+      const gone = this.connection(app)?.secret;
       this.store.setKv(`connection:${app}`, null);
+      // The last Google app to go also ends Google's permission, so nothing is left behind.
+      if (gone && "google" in gone && !GOOGLE_APPS.some((other) => this.connection(other))) await fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(gone.google)}`, { method: "POST" }).catch(() => undefined);
       this.live = null;
       this.send({ type: "view" });
       return null;

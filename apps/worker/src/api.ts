@@ -131,7 +131,13 @@ api.get("/admin", async (c) => {
 
 api.get("/me", async (c) => {
   const user = await userFor(c.env, getCookie(c, COOKIE));
-  return c.json({ user: user && { id: user.id, name: user.name, guest: !!user.guest }, providers: providers(c.env), pushKey: c.env.VAPID_PUBLIC ?? null, mcp: `${new URL(c.req.url).origin}/mcp`, installs: hasGithubApp(c.env) ? ["github"] : [] });
+  return c.json({
+    user: user && { id: user.id, name: user.name, guest: !!user.guest },
+    providers: providers(c.env),
+    pushKey: c.env.VAPID_PUBLIC ?? null,
+    mcp: `${new URL(c.req.url).origin}/mcp`,
+    installs: [...(hasGithubApp(c.env) ? ["github"] : []), ...(c.env.GOOGLE_AGENT_ID && c.env.GOOGLE_AGENT_SECRET ? ["google"] : [])],
+  });
 });
 api.post("/guest", async (c) => {
   if (await userFor(c.env, getCookie(c, COOKIE))) return c.json({ ok: true });
@@ -273,6 +279,57 @@ api.get("/apps/github/callback", async (c) => {
     return c.redirect(`${c.env.PUBLIC_ORIGIN}/app/apps?connected=github`);
   } catch (error) {
     console.error("github install", (error as Error).message);
+    return fail();
+  }
+});
+// Google: one sign-in grants Calendar, Gmail and Drive, used through Google's own MCP servers.
+const GOOGLE_SCOPES: Record<string, string[]> = {
+  gcal: ["calendar.calendarlist.readonly", "calendar.events.freebusy", "calendar.events.readonly", "calendar.events"],
+  gmail: ["gmail.readonly", "gmail.compose", "gmail.modify"],
+  gdrive: ["drive.readonly", "drive.file"],
+};
+const googleBack = (env: Env) => `${env.PUBLIC_ORIGIN}/api/apps/google/callback`;
+const s256 = async (text: string) =>
+  btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)))))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+api.get("/apps/google/install", async (c) => {
+  if (!c.env.GOOGLE_AGENT_ID) throw new Problem(404, "not_found", "Google isn't set up on this server.");
+  if (c.get("user").guest) return c.redirect(`${c.env.PUBLIC_ORIGIN}/app/apps?problem=keep`);
+  const verifier = token(32);
+  const state = await remember(c.env, `google-connect:${verifier}`, c.get("user").id, 10 * 60_000);
+  const scope = [
+    "openid",
+    "email",
+    ...Object.values(GOOGLE_SCOPES)
+      .flat()
+      .map((name) => `https://www.googleapis.com/auth/${name}`),
+  ].join(" ");
+  return c.redirect(
+    `https://accounts.google.com/o/oauth2/v2/auth?${new URLSearchParams({ client_id: c.env.GOOGLE_AGENT_ID, redirect_uri: googleBack(c.env), response_type: "code", scope, access_type: "offline", prompt: "consent", include_granted_scopes: "true", state, code_challenge: await s256(verifier), code_challenge_method: "S256" })}`,
+  );
+});
+api.get("/apps/google/callback", async (c) => {
+  const fail = () => c.redirect(`${c.env.PUBLIC_ORIGIN}/app/apps?problem=google`);
+  try {
+    const { value, user_id } = await recall(c.env, c.req.query("state") ?? "");
+    if (!value.startsWith("google-connect:") || user_id !== c.get("user").id || !c.req.query("code")) return fail();
+    const response = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ grant_type: "authorization_code", code: c.req.query("code")!, redirect_uri: googleBack(c.env), client_id: c.env.GOOGLE_AGENT_ID!, client_secret: c.env.GOOGLE_AGENT_SECRET!, code_verifier: value.slice("google-connect:".length) }),
+    });
+    const reply = (await response.json()) as { refresh_token?: string; scope?: string };
+    if (!reply.refresh_token) return fail();
+    // People can untick some of the boxes. Only the apps they fully allowed are connected.
+    const granted = new Set((reply.scope ?? "").split(" ").map((scope) => scope.replace("https://www.googleapis.com/auth/", "")));
+    const apps = Object.entries(GOOGLE_SCOPES).filter(([, needed]) => needed.every((name) => granted.has(name)));
+    if (!apps.length) return fail();
+    for (const [app] of apps) await give(ledger(c).addConnection(app, { google: reply.refresh_token }));
+    return c.redirect(`${c.env.PUBLIC_ORIGIN}/app/apps?connected=google`);
+  } catch (error) {
+    console.error("google connect", (error as Error).message);
     return fail();
   }
 });

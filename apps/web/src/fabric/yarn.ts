@@ -24,6 +24,9 @@ export const APP_WOOL: Record<string, Wool> = {
   slack: "lilac",
   pay: "rose",
   paypal: "rose",
+  gcal: "sky",
+  gmail: "clay",
+  gdrive: "marigold",
   food: "rose",
   takeback: "spruce",
 };

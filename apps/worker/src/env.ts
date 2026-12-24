@@ -25,6 +25,9 @@ export interface Env {
   GITHUB_WEBHOOK_SECRET?: string;
   GITHUB_ID?: string;
   GITHUB_SECRET?: string;
+  /** Google's AI-agent client, for Calendar, Gmail and Drive through Google's MCP servers. */
+  GOOGLE_AGENT_ID?: string;
+  GOOGLE_AGENT_SECRET?: string;
   GOOGLE_ID?: string;
   GOOGLE_SECRET?: string;
 }

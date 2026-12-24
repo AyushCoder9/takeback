@@ -109,6 +109,9 @@ export function Apps({ guest = false, keep, installs = [] }: { guest?: boolean; 
     const query = new URLSearchParams(location.search);
     if (query.get("connected") === "github") toast.success("GitHub is connected");
     if (query.get("problem") === "github") toast.error("GitHub wasn't connected. Install the app, then try again.");
+    if (query.get("connected") === "google") toast.success("Google is connected");
+    if (query.get("problem") === "google") toast.error("Google wasn't connected. Allow Calendar, Gmail or Drive, then try again.");
+    if (query.get("problem") === "keep") toast.error("Keep this account first, then connect real apps.");
     if (query.has("connected") || query.has("problem")) history.replaceState(null, "", location.pathname);
   }, []);
   const client = useClient();
@@ -117,6 +120,8 @@ export function Apps({ guest = false, keep, installs = [] }: { guest?: boolean; 
   const [busy, work] = useWork();
   const real = apps.filter((app) => app.mode === "real");
   const missing = Object.keys(HOW).filter((app) => !real.some((entry) => entry.app === app));
+  // One Google sign-in brings Calendar, Gmail and Drive. It is offered until any of them is connected.
+  const google = installs.includes("google") && !real.some((entry) => ["gcal", "gmail", "gdrive"].includes(entry.app));
   return (
     <div className="grid gap-10">
       {client.mode === "live" && (
@@ -151,8 +156,13 @@ export function Apps({ guest = false, keep, installs = [] }: { guest?: boolean; 
               </div>
             </form>
           ) : (
-            missing.length > 0 && (
+            (missing.length > 0 || google) && (
               <div className="flex flex-wrap gap-2">
+                {google && (
+                  <a href="/api/apps/google/install" className="press inline-flex min-h-11 items-center rounded-xl border-[1.5px] border-line bg-sheet px-4 font-semibold">
+                    Connect Google: Calendar, Gmail, Drive
+                  </a>
+                )}
                 {missing.map((app) =>
                   installs.includes(app) ? (
                     <a key={app} href={`/api/apps/${app}/install`} className="press inline-flex min-h-11 items-center rounded-xl border-[1.5px] border-line bg-sheet px-4 font-semibold">
